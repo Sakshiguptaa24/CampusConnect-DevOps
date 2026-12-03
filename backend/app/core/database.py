@@ -63,7 +63,18 @@ async def get_db():
 
 
 async def create_all_tables():
+    from sqlalchemy import inspect, text
     import app.models  # noqa: F401
 
+    def _sync_create_and_migrate(sync_conn):
+        Base.metadata.create_all(sync_conn)
+        inspector = inspect(sync_conn)
+        if "academic_schedules" in inspector.get_table_names():
+            cols = {col["name"] for col in inspector.get_columns("academic_schedules")}
+            if "is_completed" not in cols:
+                sync_conn.execute(
+                    text("ALTER TABLE academic_schedules ADD COLUMN is_completed BOOLEAN NOT NULL DEFAULT 0")
+                )
+
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_sync_create_and_migrate)

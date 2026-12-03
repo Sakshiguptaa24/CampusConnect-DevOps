@@ -59,6 +59,33 @@ async def create_schedule_item(
     return ScheduleResponse.model_validate(schedule)
 
 
+@router.patch("/schedule/{schedule_id}/toggle", response_model=ScheduleResponse)
+async def toggle_schedule_completion(
+    schedule_id: int,
+    current_user=Depends(get_current_user),
+    tenant_id: int = Depends(get_tenant_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Toggle completion status of a personal planner task or deadline."""
+    result = await db.execute(
+        select(AcademicSchedule).where(
+            and_(
+                AcademicSchedule.id == schedule_id,
+                AcademicSchedule.institution_id == tenant_id,
+                AcademicSchedule.user_id == current_user.id,
+            )
+        )
+    )
+    schedule = result.scalar_one_or_none()
+    if not schedule:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Schedule item not found")
+
+    schedule.is_completed = not bool(schedule.is_completed)
+    await db.commit()
+    await db.refresh(schedule)
+    return ScheduleResponse.model_validate(schedule)
+
+
 @router.delete("/schedule/{schedule_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_schedule_item(
     schedule_id: int,

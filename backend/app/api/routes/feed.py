@@ -6,9 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_faculty_or_admin, get_tenant_context
-from app.models.feed import Announcement, AnnouncementRead
+from app.models.feed import Announcement, AnnouncementComment, AnnouncementReaction, AnnouncementRead
 from app.models.notification import Notification
-from app.schemas.modules import AnnouncementCreate, AnnouncementResponse
+from app.models.user import User
+from app.schemas.modules import (
+    AnnouncementCommentCreate,
+    AnnouncementCommentResponse,
+    AnnouncementCreate,
+    AnnouncementReactionRequest,
+    AnnouncementResponse,
+)
 
 router = APIRouter(prefix="/api/feed", tags=["feed"])
 
@@ -143,3 +150,120 @@ async def delete_announcement(
     await db.delete(announcement)
     await db.commit()
     return None
+
+
+@router.get("/{announcement_id}/comments", response_model=List[AnnouncementCommentResponse])
+async def list_announcement_comments(
+    announcement_id: int,
+    current_user=Depends(get_current_user),
+    tenant_id: int = Depends(get_tenant_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """List comments for a tenant-scoped campus feed announcement."""
+    ann_res = await db.execute(
+        select(Announcement).where(and_(Announcement.id == announcement_id, Announcement.institution_id == tenant_id))
+    )
+    if not ann_res.scalar_one_or_none():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Announcement not found")
+
+    res = await db.execute(
+        select(AnnouncementComment, User.full_name)
+        .join(User, AnnouncementComment.author_id == User.id)
+        .where(
+            and_(
+                AnnouncementComment.announcement_id == announcement_id,
+                AnnouncementComment.institution_id == tenant_id,
+            )
+        )
+        .order_by(AnnouncementComment.created_at)
+    )
+    items = []
+    for comment, author_name in res.all():
+        resp = AnnouncementCommentResponse.model_validate(comment)
+        resp.author_name = author_name
+        items.append(resp)
+    return items
+
+
+@router.post(
+    "/{announcement_id}/comments", response_model=AnnouncementCommentResponse, status_code=status.HTTP_201_CREATED
+)
+async def add_announcement_comment(
+    announcement_id: int,
+    data: AnnouncementCommentCreate,
+    current_user=Depends(get_current_user),
+    tenant_id: int = Depends(get_tenant_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Add a student or staff comment on a tenant-scoped feed announcement."""
+    ann_res = await db.execute(
+        select(Announcement).where(and_(Announcement.id == announcement_id, Announcement.institution_id == tenant_id))
+    )
+    if not ann_res.scalar_one_or_none():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Announcement not found")
+    content = data.content.strip()
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Comment content cannot be empty")
+
+    comment = AnnouncementComment(
+        institution_id=tenant_id,
+        announcement_id=announcement_id,
+        author_id=current_user.id,
+        content=content,
+    )
+    db.add(comment)
+    await db.commit()
+    await db.refresh(comment)
+    resp = AnnouncementCommentResponse.model_validate(comment)
+    resp.author_name = current_user.full_name
+    return resp
+
+
+@router.post("/{announcement_id}/react")
+async def toggle_announcement_reaction(
+    announcement_id: int,
+    data: AnnouncementReactionRequest,
+    current_user=Depends(get_current_user),
+    tenant_id: int = Depends(get_tenant_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Add, update, or toggle off a reaction on a tenant-scoped announcement."""
+    allowed_reactions = {"like", "celebrate", "insightful", "support"}
+    reaction_val = data.reaction.strip().lower()
+    if reaction_val not in allowed_reactions:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported reaction type")
+
+    ann_res = await db.execute(
+        select(Announcement).where(and_(Announcement.id == announcement_id, Announcement.institution_id == tenant_id))
+    )
+    if not ann_res.scalar_one_or_none():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Announcement not found")
+
+    existing_res = await db.execute(
+        select(AnnouncementReaction).where(
+            and_(
+                AnnouncementReaction.announcement_id == announcement_id,
+                AnnouncementReaction.user_id == current_user.id,
+            )
+        )
+    )
+    existing = existing_res.scalar_one_or_none()
+    if existing:
+        if existing.reaction == reaction_val:
+            await db.delete(existing)
+            await db.commit()
+            return {"status": "removed", "reaction": reaction_val}
+        existing.reaction = reaction_val
+        await db.commit()
+        return {"status": "updated", "reaction": reaction_val}
+
+    db.add(
+        AnnouncementReaction(
+            institution_id=tenant_id,
+            announcement_id=announcement_id,
+            user_id=current_user.id,
+            reaction=reaction_val,
+        )
+    )
+    await db.commit()
+    return {"status": "added", "reaction": reaction_val}

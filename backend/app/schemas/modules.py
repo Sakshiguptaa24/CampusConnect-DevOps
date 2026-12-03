@@ -32,6 +32,25 @@ class AnnouncementResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class AnnouncementCommentCreate(BaseModel):
+    content: str
+
+
+class AnnouncementCommentResponse(BaseModel):
+    id: int
+    announcement_id: int
+    author_id: int
+    author_name: Optional[str] = None
+    content: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AnnouncementReactionRequest(BaseModel):
+    reaction: str = "like"
+
+
 # --- Club Schemas ---
 class ClubCreate(BaseModel):
     name: str
@@ -308,6 +327,7 @@ class ScheduleResponse(BaseModel):
     end_time: str
     location: Optional[str] = None
     notes: Optional[str] = None
+    is_completed: bool = False
     created_at: datetime
 
     model_config = {"from_attributes": True}

@@ -2,7 +2,7 @@ from app.models.institution import Institution, AuditLog
 from app.models.user import User
 from app.models.event import Event
 from app.models.registration import Registration
-from app.models.feed import Announcement, AnnouncementRead
+from app.models.feed import Announcement, AnnouncementRead, AnnouncementComment, AnnouncementReaction
 from app.models.club import Club, ClubMember, ClubPost
 from app.models.resource import AcademicResource
 from app.models.facility import Facility, FacilityBooking
@@ -22,6 +22,8 @@ __all__ = [
     "Registration",
     "Announcement",
     "AnnouncementRead",
+    "AnnouncementComment",
+    "AnnouncementReaction",
     "Club",
     "ClubMember",
     "ClubPost",

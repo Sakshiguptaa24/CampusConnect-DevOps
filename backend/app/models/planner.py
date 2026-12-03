@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
+from sqlalchemy import Boolean, Column, Integer, String, DateTime, Text, ForeignKey
 from app.core.database import Base
 
 
@@ -17,4 +17,5 @@ class AcademicSchedule(Base):
     end_time = Column(String(10), nullable=False)  # HH:MM
     location = Column(String(100), nullable=True)
     notes = Column(Text, nullable=True)
+    is_completed = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
