@@ -1,4 +1,7 @@
-# CampusConnect — Architecture Specification
+> [!NOTE]
+> **LEGACY DOCUMENTATION (CampusConnect v1.0 Baseline):** This file is preserved for historical reference covering the original v1.0 single-tenant architecture. For the current multi-tenant **CampusConnect 3.0** architecture specification, see [../ARCHITECTURE.md](../ARCHITECTURE.md).
+
+# CampusConnect — Architecture Specification (Legacy v1.0)
 
 ## 1. System Overview
 CampusConnect follows a decoupled client-server architecture with an asynchronous REST API backend, a reactive single-page frontend (SPA), a relational persistence layer, and optional telemetry monitoring.

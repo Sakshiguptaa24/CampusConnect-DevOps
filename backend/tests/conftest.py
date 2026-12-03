@@ -106,3 +106,67 @@ async def admin_headers(admin_token):
 @pytest_asyncio.fixture
 async def student_headers(student_token):
     return {"Authorization": f"Bearer {student_token}"}
+
+
+@pytest_asyncio.fixture
+async def seeded_async_client(tmp_path, monkeypatch):
+    """
+    Provide an isolated AsyncClient backed by a fresh temporary SQLite DB seeded
+    with multi-tenant demo data and an isolated temporary upload directory.
+    Never touches campusconnect.db or test_suite.db.
+    """
+    from app.core import config as config_module
+    from app.core import security as security_module
+    from app.core import seed as seed_module
+    from app.core.config import Settings
+    from app.core.seed import seed_database
+    from app.api.routes import resources as resources_module
+
+    iso_db_path = tmp_path / "isolated_e2e.db"
+    iso_uploads_dir = tmp_path / "uploads"
+    iso_uploads_dir.mkdir(parents=True, exist_ok=True)
+
+    dev_settings = Settings(
+        _env_file=None,
+        ENVIRONMENT="development",
+        ENABLE_DEMO_SEED=True,
+        DATABASE_URL=f"sqlite+aiosqlite:///{iso_db_path}",
+    )
+    monkeypatch.setattr(config_module, "settings", dev_settings)
+    monkeypatch.setattr(security_module, "settings", dev_settings)
+    monkeypatch.setattr(seed_module, "settings", dev_settings)
+    monkeypatch.setattr(resources_module, "UPLOAD_BASE_DIR", str(iso_uploads_dir))
+
+    iso_engine = create_async_engine(
+        f"sqlite+aiosqlite:///{iso_db_path}",
+        echo=False,
+        connect_args={"check_same_thread": False},
+    )
+    iso_session_maker = async_sessionmaker(iso_engine, class_=AsyncSession, expire_on_commit=False)
+
+    async with iso_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with iso_session_maker() as seed_session:
+        await seed_database(seed_session)
+
+    async def override_iso_get_db():
+        async with iso_session_maker() as session:
+            try:
+                yield session
+            finally:
+                await session.close()
+
+    prev_override = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = override_iso_get_db
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            yield ac, iso_db_path
+    finally:
+        if prev_override is not None:
+            app.dependency_overrides[get_db] = prev_override
+        else:
+            app.dependency_overrides.pop(get_db, None)
+        await iso_engine.dispose()

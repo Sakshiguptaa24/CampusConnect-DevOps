@@ -14,6 +14,8 @@ import {
   MapPin,
   ArrowRight,
   QrCode,
+  Sparkles,
+  Zap,
 } from 'lucide-react';
 import { formatDate, formatTime } from '@/lib/utils';
 
@@ -40,31 +42,32 @@ export const DashboardPage: React.FC = () => {
   );
 
   if (isLoading) {
-    return <LoadingSpinner text="Loading your dashboard..." className="py-24" />;
+    return <LoadingSpinner text="Loading student portal..." className="py-24" />;
   }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10 animate-fadeIn">
-      {/* Welcome Hero */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200/80">
+      {/* Welcome Hero Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-violet-600">
-            Student Portal
+          <span className="text-xs font-bold uppercase tracking-wider text-futuristic-cyan flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-futuristic-violet" />
+            Student Space 2.0
           </span>
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight mt-1">
-            Welcome back, {user?.full_name?.split(' ')[0] || 'Student'}! 👋
+          <h1 className="text-3xl font-extrabold text-white tracking-tight mt-1">
+            Welcome back, <span className="ai-gradient-text">{user?.full_name?.split(' ')[0] || 'Student'}</span>! 👋
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Department of {user?.department || 'General Studies'} • {user?.email}
+          <p className="text-xs text-dark-muted mt-1">
+            Department of {user?.department || 'Engineering'} • {user?.email}
           </p>
         </div>
 
         <Link
           to="/events"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm shadow-md shadow-violet-200 transition-all active:scale-95 self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-futuristic-violet via-futuristic-blue to-futuristic-cyan text-white font-bold text-xs shadow-glow-violet/30 hover:shadow-glow-cyan/50 hover:brightness-110 transition-all self-start sm:self-auto"
         >
           <Calendar className="w-4 h-4" />
-          <span>Discover New Events</span>
+          <span>Discover New Experiences</span>
         </Link>
       </div>
 
@@ -73,7 +76,7 @@ export const DashboardPage: React.FC = () => {
         <StatsCard
           title="Active Passes"
           value={totalCount}
-          subtitle="Non-cancelled"
+          subtitle="Non-cancelled registrations"
           icon={Ticket}
           colorScheme="violet"
         />
@@ -87,7 +90,7 @@ export const DashboardPage: React.FC = () => {
         <StatsCard
           title="Waitlisted"
           value={waitlistedCount}
-          subtitle="In queue"
+          subtitle="In chronological queue"
           icon={Clock}
           colorScheme="amber"
         />
@@ -103,85 +106,87 @@ export const DashboardPage: React.FC = () => {
       {/* Upcoming Event Passes */}
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold text-slate-900">Your Upcoming Event Passes</h2>
+          <div>
+            <h2 className="text-xl font-bold text-white">Your Upcoming Passes</h2>
+            <p className="text-xs text-dark-muted">Active tickets ready for venue gate verification</p>
+          </div>
           <Link
             to="/my-registrations"
-            className="text-xs font-bold text-violet-600 hover:text-violet-700 inline-flex items-center gap-1"
+            className="text-xs font-bold text-futuristic-cyan hover:underline inline-flex items-center gap-1"
           >
-            <span>View All History</span>
+            <span>View All Pass History</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
         {upcomingPasses.length === 0 ? (
           <EmptyState
-            title="No upcoming event passes"
-            description="You haven't registered for any upcoming events yet. Check out the schedule to secure your spots!"
-            actionLabel="Browse Events"
-            onAction={() => {}}
+            title="No Upcoming Events"
+            description="You don't have any confirmed or waitlisted passes right now. Explore what is happening on campus!"
+            actionLabel="Discover Events"
+            onAction={() => (window.location.href = '/events')}
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {upcomingPasses.map((reg) => (
-              <div
-                key={reg.id}
-                className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                        reg.status === 'confirmed'
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : 'bg-amber-100 text-amber-700'
-                      }`}
+            {upcomingPasses.map((reg) => {
+              const isWaitlisted = reg.status === 'waitlisted';
+              return (
+                <div
+                  key={reg.id}
+                  className="bg-dark-card border border-white/10 rounded-2xl p-6 shadow-card hover:border-futuristic-violet/50 hover:shadow-glow-violet/20 transition-all flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-futuristic-violet/20 text-futuristic-cyan border border-futuristic-violet/30">
+                        {reg.event?.category || 'Event'}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                          isWaitlisted
+                            ? 'bg-amber-950/80 border-amber-500/50 text-amber-300'
+                            : 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+                        }`}
+                      >
+                        {isWaitlisted ? `Waitlist #${reg.waitlist_position || 1}` : 'Confirmed'}
+                      </span>
+                    </div>
+
+                    <h3 className="text-base font-bold text-white mb-2 line-clamp-1">
+                      {reg.event?.title}
+                    </h3>
+
+                    <div className="space-y-1.5 text-xs text-dark-muted mb-4">
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-3.5 h-3.5 text-futuristic-cyan shrink-0" />
+                        <span className="text-white font-medium">
+                          {formatDate(reg.event?.date)}
+                        </span>
+                        <span>•</span>
+                        <Clock className="w-3.5 h-3.5 text-futuristic-violet shrink-0" />
+                        <span>{formatTime(reg.event?.time)}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-futuristic-pink shrink-0" />
+                        <span className="truncate">{reg.event?.location || 'Campus Center'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t border-white/10 flex items-center justify-between">
+                    <span className="text-[11px] font-mono text-dark-muted truncate max-w-[140px]">
+                      {reg.qr_code?.slice(0, 10)}...
+                    </span>
+                    <Link
+                      to={`/ticket/${reg.qr_code}`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-futuristic-violet to-futuristic-cyan text-white text-xs font-bold shadow-glow-violet/20 hover:brightness-110 transition"
                     >
-                      {reg.status === 'confirmed'
-                        ? 'Confirmed Seat'
-                        : `Waitlist #${reg.waitlist_position}`}
-                    </span>
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      #{reg.id}
-                    </span>
-                  </div>
-
-                  <h3 className="text-base font-bold text-slate-900 line-clamp-1 mb-2">
-                    {reg.event_title}
-                  </h3>
-
-                  <div className="space-y-1.5 text-xs text-slate-500">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-3.5 h-3.5 text-violet-500" />
-                      <span>{formatDate(reg.event_date)}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-3.5 h-3.5 text-violet-500" />
-                      <span>{formatTime(reg.event_time)}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-violet-500" />
-                      <span className="truncate">{reg.event_location}</span>
-                    </div>
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>View Pass</span>
+                    </Link>
                   </div>
                 </div>
-
-                <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2">
-                  <Link
-                    to={`/ticket/${reg.qr_code}`}
-                    className="flex-1 py-2 px-3 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <QrCode className="w-3.5 h-3.5" />
-                    <span>View QR Pass</span>
-                  </Link>
-                  <Link
-                    to={`/events/${reg.event_id}`}
-                    className="py-2 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 font-semibold text-xs"
-                  >
-                    Details
-                  </Link>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

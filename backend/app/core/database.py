@@ -1,13 +1,50 @@
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from typing import Any, Dict, Tuple
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 from app.core.config import settings
 
-connect_args = {"check_same_thread": False} if "sqlite" in settings.DATABASE_URL else {}
+
+def normalize_async_database_url(raw_url: str) -> Tuple[str, Dict[str, Any]]:
+    """
+    Normalize SQLite or PostgreSQL connection URLs for SQLAlchemy async drivers.
+    Translates postgres:// or postgresql:// to postgresql+asyncpg:// and maps
+    sslmode query parameters into asyncpg connect_args['ssl'].
+    """
+    url = (raw_url or "").strip()
+    if "sqlite" in url:
+        return url, {"check_same_thread": False}
+
+    if url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+
+    connect_args: Dict[str, Any] = {}
+    parsed = urlsplit(url)
+    if parsed.query:
+        filtered_params = []
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True):
+            key_lower = k.lower()
+            if key_lower == "sslmode":
+                val_lower = v.lower()
+                if val_lower != "disable":
+                    connect_args["ssl"] = "require"
+            elif key_lower == "channel_binding":
+                continue
+            else:
+                filtered_params.append((k, v))
+        url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(filtered_params), parsed.fragment))
+
+    return url, connect_args
+
+
+ASYNC_DATABASE_URL, CONNECT_ARGS = normalize_async_database_url(settings.DATABASE_URL)
 
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    ASYNC_DATABASE_URL,
     echo=False,
-    connect_args=connect_args,
+    connect_args=CONNECT_ARGS,
 )
 
 async_session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
@@ -26,7 +63,7 @@ async def get_db():
 
 
 async def create_all_tables():
-    from app.models import User, Event, Registration  # noqa: F401
+    import app.models  # noqa: F401
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

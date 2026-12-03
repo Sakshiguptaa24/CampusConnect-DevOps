@@ -12,6 +12,9 @@ import {
   QrCode,
   FileDown,
   ArrowRight,
+  Shield,
+  Layers,
+  Sparkles,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -24,6 +27,7 @@ import {
   Pie,
   Cell,
 } from 'recharts';
+import { formatDate, getCategoryColor } from '@/lib/utils';
 
 export const AdminDashboardPage: React.FC = () => {
   const [stats, setStats] = useState<any>(null);
@@ -37,7 +41,7 @@ export const AdminDashboardPage: React.FC = () => {
       api.get('/analytics/dashboard'),
       api.get('/analytics/trends'),
       api.get('/analytics/categories'),
-      api.get('/events?page=1&page_size=4'),
+      api.get('/events?page=1&page_size=5'),
     ])
       .then(([dashRes, trendsRes, catRes, eventsRes]) => {
         setStats(dashRes.data);
@@ -50,176 +54,170 @@ export const AdminDashboardPage: React.FC = () => {
       .finally(() => setIsLoading(false));
   }, []);
 
-  const COLORS = ['#7C3AED', '#4F46E5', '#06B6D4', '#10B981', '#F59E0B', '#EF4444'];
+  const COLORS = ['#8B5CF6', '#22D3EE', '#3B82F6', '#D946EF', '#22C55E', '#F59E0B'];
 
   if (isLoading) {
     return <LoadingSpinner text="Aggregating admin telemetry..." className="py-24" />;
   }
 
-  // Format trend data for chart if empty
-  const chartTrends =
-    trends.length > 0
-      ? trends
-      : [
-          { date: 'Mon', count: 12 },
-          { date: 'Tue', count: 19 },
-          { date: 'Wed', count: 25 },
-          { date: 'Thu', count: 32 },
-          { date: 'Fri', count: 48 },
-          { date: 'Sat', count: 38 },
-          { date: 'Sun', count: 52 },
-        ];
-
-  const chartCategories =
-    categories.length > 0
-      ? categories
-      : [
-          { category: 'Technology', count: 4 },
-          { category: 'Cultural', count: 2 },
-          { category: 'Sports', count: 1 },
-          { category: 'Workshop', count: 1 },
-        ];
-
   return (
-    <div className="space-y-8 animate-fadeIn">
-      {/* Top Banner & Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-8 animate-fadeIn max-w-7xl mx-auto">
+      {/* Page Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/10">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-violet-600">
-            Control Center
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-1">
-            Campus Event Analytics & Ops
+          <div className="flex items-center gap-2 text-futuristic-cyan text-xs font-bold uppercase tracking-wider mb-1">
+            <Sparkles className="w-3.5 h-3.5 text-futuristic-violet" />
+            <span>Campus Operations & Analytics</span>
+          </div>
+          <h1 className="text-3xl font-extrabold text-white tracking-tight">
+            Executive <span className="ai-gradient-text">Overview</span>
           </h1>
+          <p className="text-xs sm:text-sm text-dark-muted mt-1">
+            Real-time telemetry, registration momentum, and attendee verification stats across all departments.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <Link
-            to="/admin/attendance"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-sm transition-all"
-          >
-            <QrCode className="w-4 h-4 text-violet-600" />
-            <span>Scan Tickets</span>
-          </Link>
+        <div className="flex items-center gap-3">
           <Link
             to="/admin/events"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-md shadow-violet-200 transition-all active:scale-95"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-futuristic-violet to-futuristic-cyan text-white text-xs font-bold shadow-glow-violet/30 hover:brightness-110 transition"
           >
             <Plus className="w-4 h-4" />
-            <span>Create Event</span>
+            <span>Create New Event</span>
+          </Link>
+          <Link
+            to="/admin/attendance"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-dark-card hover:bg-dark-surface border border-white/10 text-white text-xs font-semibold transition"
+          >
+            <QrCode className="w-4 h-4 text-futuristic-cyan" />
+            <span>Gate Scanner</span>
           </Link>
         </div>
       </div>
 
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      {/* 4 KPI Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <StatsCard
           title="Total Events"
-          value={stats?.total_events || 8}
-          subtitle="All active programs"
+          value={stats?.total_events || stats?.active_events || 0}
           icon={Calendar}
-          colorScheme="violet"
+          color="indigo"
+          description="Active and scheduled"
         />
         <StatsCard
           title="Total Registrations"
-          value={stats?.total_registrations || 12}
-          subtitle="Confirmed & Waitlisted"
+          value={stats?.total_registrations || 0}
           icon={Users}
-          colorScheme="indigo"
+          color="sky"
+          description="Confirmed student seats"
         />
         <StatsCard
-          title="Attendance Rate"
-          value={`${stats?.attendance_rate || 78}%`}
-          subtitle="Verified entry ratio"
+          title="Gate Validations"
+          value={stats?.total_attended || 0}
           icon={CheckCircle2}
-          colorScheme="emerald"
+          color="emerald"
+          description="Verified attendance check-ins"
         />
         <StatsCard
-          title="Capacity Fill"
-          value={`${stats?.capacity_utilization || 84}%`}
-          subtitle="Seat allocation"
+          title="Waitlist Queue"
+          value={stats?.total_waitlisted || 0}
           icon={TrendingUp}
-          colorScheme="cyan"
+          color="amber"
+          description="Pending promotion queue"
         />
       </div>
 
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left 2 Cols: Registration Velocity Area Chart */}
-        <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+      {/* Analytics Charts Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Registration Momentum Area Chart */}
+        <div className="lg:col-span-8 bg-dark-card border border-white/10 rounded-2xl p-6 shadow-card">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-base font-bold text-slate-900">Registration Velocity</h3>
-              <p className="text-xs text-slate-400 mt-0.5">Daily attendee volume across campus</p>
+              <h3 className="text-base font-bold text-white">Registration Momentum</h3>
+              <p className="text-xs text-dark-muted">Velocity of student bookings over time</p>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 bg-violet-50 text-violet-700 rounded-lg">
-              Last 7 Days
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-futuristic-violet/20 text-futuristic-cyan border border-futuristic-violet/30">
+              Live Flow
             </span>
           </div>
 
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartTrends}>
+              <AreaChart data={trends}>
                 <defs>
-                  <linearGradient id="colorCount" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#7C3AED" stopOpacity={0} />
+                  <linearGradient id="regGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.6} />
+                    <stop offset="95%" stopColor="#22D3EE" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                <XAxis
+                  dataKey="date"
+                  stroke="#64748B"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={{ stroke: 'rgba(148, 163, 184, 0.15)' }}
+                />
+                <YAxis
+                  stroke="#64748B"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={{ stroke: 'rgba(148, 163, 184, 0.15)' }}
+                />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#1e293b',
+                    backgroundColor: '#101A2C',
+                    borderColor: 'rgba(139, 92, 246, 0.3)',
                     borderRadius: '12px',
-                    color: '#fff',
-                    border: 'none',
+                    color: '#F8FAFC',
                     fontSize: '12px',
                   }}
                 />
                 <Area
                   type="monotone"
-                  dataKey="count"
-                  stroke="#7C3AED"
-                  strokeWidth={3}
+                  dataKey="registrations"
+                  stroke="#8B5CF6"
+                  strokeWidth={2}
                   fillOpacity={1}
-                  fill="url(#colorCount)"
+                  fill="url(#regGrad)"
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Right 1 Col: Category Distribution Pie Chart */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm flex flex-col justify-between">
+        {/* Category Distribution Pie Chart */}
+        <div className="lg:col-span-4 bg-dark-card border border-white/10 rounded-2xl p-6 shadow-card flex flex-col justify-between">
           <div>
-            <h3 className="text-base font-bold text-slate-900">Category Breakdown</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Events distributed by genre</p>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-white">Categories</h3>
+              <span className="text-xs text-dark-muted">{categories.length} total</span>
+            </div>
+            <p className="text-xs text-dark-muted mb-4">Event distribution by campus department</p>
           </div>
 
-          <div className="h-48 w-full my-auto">
+          <div className="h-52 w-full flex items-center justify-center">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={chartCategories}
+                  data={categories}
                   dataKey="count"
                   nameKey="category"
                   cx="50%"
                   cy="50%"
                   innerRadius={50}
                   outerRadius={75}
-                  paddingAngle={5}
+                  paddingAngle={4}
                 >
-                  {chartCategories.map((entry, index) => (
+                  {categories.map((_, index) => (
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#1e293b',
+                    backgroundColor: '#101A2C',
+                    borderColor: 'rgba(34, 211, 238, 0.3)',
                     borderRadius: '12px',
-                    color: '#fff',
-                    border: 'none',
+                    color: '#F8FAFC',
                     fontSize: '12px',
                   }}
                 />
@@ -227,31 +225,30 @@ export const AdminDashboardPage: React.FC = () => {
             </ResponsiveContainer>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-xs pt-4 border-t border-slate-100">
-            {chartCategories.slice(0, 4).map((cat, i) => (
-              <div key={cat.category} className="flex items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
+            {categories.slice(0, 4).map((c, i) => (
+              <div key={i} className="flex items-center gap-1.5 text-xs text-dark-muted">
                 <span
-                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: COLORS[i % COLORS.length] }}
                 />
-                <span className="text-slate-600 truncate">{cat.category}</span>
-                <span className="font-bold text-slate-800 ml-auto">{cat.count}</span>
+                <span className="truncate">{c.category}</span>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Events Table Overview */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+      {/* Recent Events Operational Table */}
+      <div className="bg-dark-card border border-white/10 rounded-2xl p-6 shadow-card">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h3 className="text-base font-bold text-slate-900">Managed Campus Events</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Live event roster with capacity gauges</p>
+            <h3 className="text-base font-bold text-white">Recent Events Management</h3>
+            <p className="text-xs text-dark-muted">Quick monitoring of ongoing and upcoming venues</p>
           </div>
           <Link
             to="/admin/events"
-            className="text-xs font-bold text-violet-600 hover:text-violet-700 inline-flex items-center gap-1"
+            className="inline-flex items-center gap-1 text-xs font-bold text-futuristic-cyan hover:underline"
           >
             <span>Manage All Events</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -260,56 +257,40 @@ export const AdminDashboardPage: React.FC = () => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-100">
-              <tr>
-                <th className="py-3 px-4">Event Name</th>
-                <th className="py-3 px-4">Category</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Registered</th>
-                <th className="py-3 px-4">Capacity Gauge</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+            <thead>
+              <tr className="border-b border-white/10 text-dark-muted uppercase tracking-wider text-[10px]">
+                <th className="pb-3 font-semibold">Title</th>
+                <th className="pb-3 font-semibold">Category</th>
+                <th className="pb-3 font-semibold">Date</th>
+                <th className="pb-3 font-semibold">Capacity</th>
+                <th className="pb-3 font-semibold text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {recentEvents.map((ev) => {
-                const fillPct = Math.min(100, Math.round((ev.registered_count / ev.capacity) * 100));
-                return (
-                  <tr key={ev.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3 px-4 font-bold text-slate-900">{ev.title}</td>
-                    <td className="py-3 px-4">
-                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
-                        {ev.category}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600">{ev.date}</td>
-                    <td className="py-3 px-4 font-semibold text-slate-700">
-                      {ev.registered_count} / {ev.capacity}
-                    </td>
-                    <td className="py-3 px-4 w-40">
-                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-violet-600 rounded-full"
-                          style={{ width: `${fillPct}%` }}
-                        />
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <Link
-                        to={`/admin/participants?eventId=${ev.id}`}
-                        className="text-violet-600 hover:text-violet-800 font-bold mr-3"
-                      >
-                        Attendees
-                      </Link>
-                      <Link
-                        to={`/events/${ev.id}`}
-                        className="text-slate-500 hover:text-slate-700 font-medium"
-                      >
-                        View
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
+            <tbody className="divide-y divide-white/5">
+              {recentEvents.map((evt) => (
+                <tr key={evt.id} className="hover:bg-dark-surface/50 transition">
+                  <td className="py-3.5 pr-4 font-bold text-white">{evt.title}</td>
+                  <td className="py-3.5 pr-4">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getCategoryColor(evt.category)}`}>
+                      {evt.category}
+                    </span>
+                  </td>
+                  <td className="py-3.5 pr-4 text-dark-muted">{formatDate(evt.date)}</td>
+                  <td className="py-3.5 pr-4 font-mono">
+                    <span className="text-white font-bold">{evt.registered_count}</span>
+                    <span className="text-dark-muted"> / {evt.capacity}</span>
+                  </td>
+                  <td className="py-3.5 text-right">
+                    <Link
+                      to={`/admin/participants?event=${evt.id}`}
+                      className="inline-flex items-center gap-1 text-futuristic-cyan hover:underline font-semibold"
+                    >
+                      <span>Roster</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

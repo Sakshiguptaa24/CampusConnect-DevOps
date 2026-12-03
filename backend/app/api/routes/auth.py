@@ -29,9 +29,11 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
         )
 
     user = User(
+        institution_id=user_data.institution_id or 1,
         email=user_data.email,
         full_name=user_data.full_name,
         hashed_password=get_password_hash(user_data.password),
+        role="student",  # Enforce student role on public registration; prevents privilege escalation
         phone=user_data.phone,
         department=user_data.department,
         is_admin=False,

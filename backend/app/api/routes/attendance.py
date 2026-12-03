@@ -16,7 +16,8 @@ async def verify_attendance(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        result = await attendance_service.mark_attended(db, qr_code=data.qr_code)
+        admin_tenant = None if current_user.role == "super_admin" else (current_user.institution_id or 1)
+        result = await attendance_service.mark_attended(db, qr_code=data.qr_code, admin_tenant_id=admin_tenant)
         return result
     except ValueError as e:
         raise HTTPException(
@@ -37,6 +38,16 @@ async def lookup_qr(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Invalid QR code",
         )
+    is_owner = info["user_id"] == current_user.id
+    is_super = current_user.role == "super_admin"
+    is_same_tenant_admin = bool(current_user.is_admin or current_user.role == "institution_admin") and (
+        info.get("institution_id") or 1
+    ) == (current_user.institution_id or 1)
+    if not (is_owner or is_super or is_same_tenant_admin):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to view this QR ticket",
+        )
     return info
 
 
@@ -46,5 +57,17 @@ async def get_attendance_stats(
     current_user=Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    from sqlalchemy import select
+    from app.models.event import Event
+
+    event_res = await db.execute(select(Event).where(Event.id == event_id))
+    event = event_res.scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    if current_user.role != "super_admin":
+        user_tenant = current_user.institution_id or 1
+        if event.institution_id and event.institution_id != user_tenant:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cross-tenant access forbidden.")
+
     stats = await attendance_service.get_attendance_stats(db, event_id=event_id)
     return stats

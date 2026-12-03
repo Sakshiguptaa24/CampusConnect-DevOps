@@ -13,6 +13,7 @@ import {
   XCircle,
   CheckCircle2,
   AlertTriangle,
+  ArrowRight,
 } from 'lucide-react';
 import { formatDate, formatTime } from '@/lib/utils';
 
@@ -70,22 +71,22 @@ export const MyRegistrationsPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8 animate-fadeIn">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-black text-slate-900 tracking-tight">My Event Passes</h1>
-        <p className="text-sm text-slate-500 mt-1">
+      <div className="pb-6 border-b border-dark-border">
+        <h1 className="text-3xl font-black text-dark-text tracking-tight">My Event Passes</h1>
+        <p className="text-xs sm:text-sm text-dark-muted mt-1">
           Manage your confirmed registrations, waitlist status, and digital QR passes
         </p>
       </div>
 
       {actionError && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2">
-          <AlertTriangle className="w-5 h-5 flex-shrink-0" />
+        <div className="p-4 rounded-2xl bg-rose-950/60 border border-rose-800/40 text-rose-300 text-xs flex items-center gap-2 animate-fadeIn">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0 text-rose-400" />
           <span>{actionError}</span>
         </div>
       )}
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-200 pb-px">
+      <div className="flex items-center gap-2 overflow-x-auto border-b border-dark-border pb-px scrollbar-none">
         {(
           [
             { id: 'all', label: 'All Passes' },
@@ -100,17 +101,17 @@ export const MyRegistrationsPage: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`pb-3 px-4 text-xs font-bold transition-all relative whitespace-nowrap flex items-center gap-1.5 ${
-                active
-                  ? 'text-violet-600 border-b-2 border-violet-600'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
+              className={`pb-3 px-4 text-xs font-bold transition-all relative whitespace-nowrap flex items-center gap-2 ${active
+                ? 'text-primary-400 border-b-2 border-primary-500'
+                : 'text-dark-muted hover:text-dark-text'
+                }`}
             >
               <span>{tab.label}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                  active ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-600'
-                }`}
+                className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${active
+                  ? 'bg-primary-950/80 text-primary-300 border border-primary-700/50'
+                  : 'bg-dark-surface text-dark-muted'
+                  }`}
               >
                 {tabCounts[tab.id]}
               </span>
@@ -124,10 +125,10 @@ export const MyRegistrationsPage: React.FC = () => {
         <LoadingSpinner text="Retrieving your passes..." className="py-20" />
       ) : filteredRegistrations.length === 0 ? (
         <EmptyState
-          title={`No ${activeTab === 'all' ? '' : activeTab} passes`}
-          description="You don't have any passes in this category."
+          title={`No ${activeTab === 'all' ? '' : activeTab} passes found`}
+          description="You don't have any passes in this category. Explore upcoming campus events to get tickets."
           actionLabel="Browse Events Catalog"
-          onAction={() => {}}
+          onAction={() => { }}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -140,75 +141,74 @@ export const MyRegistrationsPage: React.FC = () => {
             return (
               <div
                 key={reg.id}
-                className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
+                className="bg-dark-card rounded-3xl border border-dark-border p-6 shadow-card hover:border-primary-500/40 transition-all flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase ${
-                        isConfirmed
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : isWaitlisted
-                          ? 'bg-amber-100 text-amber-700'
+                      className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide border uppercase ${isConfirmed
+                        ? 'bg-emerald-950/70 border-emerald-700/50 text-emerald-300'
+                        : isWaitlisted
+                          ? 'bg-amber-950/70 border-amber-700/50 text-amber-300'
                           : isAttended
-                          ? 'bg-cyan-100 text-cyan-700'
-                          : 'bg-rose-100 text-rose-700'
-                      }`}
+                            ? 'bg-cyan-950/70 border-cyan-700/50 text-cyan-300'
+                            : 'bg-rose-950/70 border-rose-700/50 text-rose-300'
+                        }`}
                     >
-                      {isWaitlisted ? `WAITLIST #${reg.waitlist_position}` : reg.status}
+                      {isWaitlisted
+                        ? `Waitlist #${reg.waitlist_position}`
+                        : isConfirmed
+                          ? 'Confirmed Pass'
+                          : isAttended
+                            ? 'Attended'
+                            : 'Cancelled'}
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400">
-                      ID: {reg.id}
+                    <span className="text-[10px] text-dark-muted font-mono">
+                      ID #{reg.id}
                     </span>
                   </div>
 
-                  <h3 className="text-base font-bold text-slate-900 line-clamp-1 mb-3">
+                  <h3 className="text-base font-bold text-dark-text line-clamp-1 mb-2">
                     {reg.event_title}
                   </h3>
 
-                  <div className="space-y-2 text-xs text-slate-500">
+                  <div className="space-y-2 text-xs text-dark-muted">
                     <div className="flex items-center gap-2">
-                      <Calendar className="w-3.5 h-3.5 text-violet-500" />
-                      <span>{formatDate(reg.event_date)}</span>
-                      <span className="text-slate-300">•</span>
-                      <Clock className="w-3.5 h-3.5 text-violet-500" />
+                      <Calendar className="w-3.5 h-3.5 text-primary-400" />
+                      <span className="text-dark-text/90">{formatDate(reg.event_date)}</span>
+                      <span>•</span>
+                      <Clock className="w-3.5 h-3.5 text-primary-400" />
                       <span>{formatTime(reg.event_time)}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-violet-500" />
-                      <span className="truncate">{reg.event_location}</span>
-                    </div>
+                    {reg.event_location && (
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-accent-sky" />
+                        <span className="truncate">{reg.event_location}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Actions */}
-                <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2">
-                  {!isCancelled && (
+                <div className="mt-6 pt-4 border-t border-dark-border flex items-center justify-between gap-2">
+                  {reg.qr_code && !isCancelled ? (
                     <Link
                       to={`/ticket/${reg.qr_code}`}
-                      className="flex-1 py-2 px-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-600 hover:bg-primary-500 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
                     >
-                      <QrCode className="w-3.5 h-3.5" />
-                      <span>View Pass</span>
+                      <QrCode className="w-4 h-4" />
+                      <span>Open Pass</span>
                     </Link>
+                  ) : (
+                    <span className="text-xs text-dark-muted font-mono">Pass Void</span>
                   )}
 
                   {!isCancelled && !isAttended && (
                     <button
                       onClick={() => handleCancelClick(reg)}
-                      className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 font-semibold text-xs transition-colors"
+                      className="px-3 py-2 text-xs font-semibold text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 border border-transparent hover:border-rose-900/50 rounded-xl transition-colors"
                     >
                       Cancel
                     </button>
-                  )}
-
-                  {isCancelled && (
-                    <Link
-                      to={`/events/${reg.event_id}`}
-                      className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-violet-50 text-slate-700 hover:text-violet-700 font-bold text-xs text-center transition-colors"
-                    >
-                      Re-register for Event
-                    </Link>
                   )}
                 </div>
               </div>
@@ -220,9 +220,10 @@ export const MyRegistrationsPage: React.FC = () => {
       {/* Cancel Confirmation Dialog */}
       <ConfirmDialog
         isOpen={cancelModalOpen}
-        title="Cancel Pass?"
-        message={`Are you sure you want to cancel your pass for "${selectedReg?.event_title}"? Your spot will be released immediately.`}
+        title="Cancel This Pass?"
+        message={`Are you sure you want to cancel your pass for "${selectedReg?.event_title}"? Your seat will be returned to the pool and promoted to the waitlist immediately.`}
         confirmLabel="Yes, Cancel Pass"
+        cancelLabel="Keep Pass"
         isDestructive={true}
         onConfirm={handleConfirmCancel}
         onCancel={() => setCancelModalOpen(false)}

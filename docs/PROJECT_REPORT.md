@@ -1,4 +1,7 @@
-# CampusConnect — Comprehensive Project Report
+> [!NOTE]
+> **LEGACY DOCUMENTATION (CampusConnect v1.0 Baseline):** This file is preserved as a historical v1.0 engineering report. For current **CampusConnect 3.0** architecture, acceptance, and release documentation, see [../README.md](../README.md), [../ARCHITECTURE.md](../ARCHITECTURE.md), and [../RELEASE_READINESS_REPORT.md](../RELEASE_READINESS_REPORT.md).
+
+# CampusConnect — Comprehensive Project Report (Legacy v1.0)
 ## Smart College Event Registration & Gate Attendance Orchestration System
 
 **Author:** Autonomous Senior Engineering Team  

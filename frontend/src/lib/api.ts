@@ -1,7 +1,18 @@
 import axios from 'axios';
 
+export const getActiveTenantId = (): string => {
+  return localStorage.getItem('tenant_id') || '1';
+};
+
+export const setActiveTenantId = (id: string | number) => {
+  localStorage.setItem('tenant_id', String(id));
+};
+
+const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const baseURL = rawApiUrl ? `${rawApiUrl}/api` : '/api';
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -12,6 +23,10 @@ api.interceptors.request.use(
     const token = localStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    const tenantId = getActiveTenantId();
+    if (tenantId) {
+      config.headers['X-Tenant-ID'] = tenantId;
     }
     return config;
   },

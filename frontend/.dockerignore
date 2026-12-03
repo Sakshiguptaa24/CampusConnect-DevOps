@@ -1,0 +1,25 @@
+# Node Dependencies (installed via npm ci during build)
+node_modules/
+
+# Build Outputs
+dist/
+dist-ssr/
+build/
+
+# Environment & Local Files
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs & OS/IDE Files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+.git/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

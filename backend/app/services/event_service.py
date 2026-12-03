@@ -19,8 +19,10 @@ async def create_event(
     capacity: int,
     image_url: Optional[str],
     created_by: int,
+    institution_id: Optional[int] = 1,
 ) -> Event:
     event = Event(
+        institution_id=institution_id,
         title=title,
         description=description,
         date=date,
@@ -56,9 +58,15 @@ async def get_events(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     active_only: bool = True,
+    institution_id: Optional[int] = None,
 ) -> Tuple[List[Event], int]:
     query = select(Event)
     count_query = select(func.count(Event.id))
+
+    if institution_id is not None:
+        tenant_filter = or_(Event.institution_id == institution_id, Event.institution_id.is_(None))
+        query = query.where(tenant_filter)
+        count_query = count_query.where(tenant_filter)
 
     if active_only:
         query = query.where(Event.is_active == True)

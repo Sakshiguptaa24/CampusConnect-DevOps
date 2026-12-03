@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import api from '@/lib/api';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
-import { Sparkles, ArrowLeft, Printer, Calendar, Clock, MapPin, CheckCircle, ShieldCheck } from 'lucide-react';
+import { Sparkles, ArrowLeft, Printer, Calendar, Clock, MapPin, CheckCircle, ShieldCheck, Download } from 'lucide-react';
 import { formatDate, formatTime } from '@/lib/utils';
 
 export const QRTicketPage: React.FC = () => {
@@ -24,7 +24,7 @@ export const QRTicketPage: React.FC = () => {
           width: 320,
           margin: 2,
           color: {
-            dark: '#101828',
+            dark: '#090D16',
             light: '#FFFFFF',
           },
         });
@@ -38,6 +38,14 @@ export const QRTicketPage: React.FC = () => {
     window.print();
   };
 
+  const handleDownload = () => {
+    if (!qrDataUrl) return;
+    const link = document.createElement('a');
+    link.download = `CampusConnect_Pass_${qrCode?.slice(0, 8)}.png`;
+    link.href = qrDataUrl;
+    link.click();
+  };
+
   if (isLoading) {
     return <LoadingSpinner text="Generating high-resolution pass..." className="py-24" />;
   }
@@ -45,11 +53,11 @@ export const QRTicketPage: React.FC = () => {
   if (error || !ticketData) {
     return (
       <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <h2 className="text-xl font-bold text-slate-800">Invalid Pass</h2>
-        <p className="text-sm text-slate-500 mt-2">{error || 'Ticket not found.'}</p>
+        <h2 className="text-xl font-bold text-dark-text">Invalid Pass</h2>
+        <p className="text-xs text-dark-muted mt-2">{error || 'Ticket not found.'}</p>
         <Link
           to="/my-registrations"
-          className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-violet-600 text-white rounded-xl text-sm font-semibold"
+          className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-primary-600 text-white rounded-xl text-xs font-bold shadow-glow-primary"
         >
           <ArrowLeft className="w-4 h-4" /> Back to My Passes
         </Link>
@@ -61,91 +69,99 @@ export const QRTicketPage: React.FC = () => {
 
   return (
     <div className="max-w-md mx-auto px-4 py-12 space-y-6 animate-fadeIn">
-      {/* Top Bar */}
+      {/* Top Bar Actions */}
       <div className="flex items-center justify-between no-print">
         <Link
           to="/my-registrations"
-          className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-violet-600"
+          className="inline-flex items-center gap-2 text-xs font-bold text-dark-muted hover:text-primary-400"
         >
           <ArrowLeft className="w-4 h-4" />
-          My Passes
+          <span>My Passes</span>
         </Link>
-        <button
-          onClick={handlePrint}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-sm"
-        >
-          <Printer className="w-3.5 h-3.5" />
-          Print Pass
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleDownload}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dark-border bg-dark-card text-xs font-bold text-dark-muted hover:text-dark-text hover:bg-dark-surface shadow-sm"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Save QR</span>
+          </button>
+          <button
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dark-border bg-dark-card text-xs font-bold text-dark-text hover:bg-dark-surface shadow-sm"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print Pass</span>
+          </button>
+        </div>
       </div>
 
-      {/* Ticket Card Container */}
-      <div className="bg-white rounded-3xl border-2 border-slate-900 overflow-hidden shadow-2xl relative">
+      {/* Ticket Pass Card Container */}
+      <div className="bg-dark-card rounded-3xl border border-dark-border overflow-hidden shadow-2xl relative">
         {/* Ticket Header */}
-        <div className="bg-slate-900 text-white p-6 relative">
+        <div className="bg-gradient-to-r from-dark-surface to-dark-card text-white p-6 border-b border-dark-border relative">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-violet-500 to-cyan-400 flex items-center justify-center text-white">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-primary-600 to-accent-sky flex items-center justify-center text-white shadow-glow-primary">
                 <Sparkles className="w-3.5 h-3.5" />
               </div>
-              <span className="text-sm font-bold tracking-tight">CampusConnect</span>
+              <span className="text-xs font-black tracking-tight text-dark-text">CampusConnect</span>
             </div>
             <span
-              className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider ${
-                isAttended
-                  ? 'bg-cyan-500 text-slate-950'
-                  : 'bg-emerald-400 text-slate-950'
-              }`}
+              className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${isAttended
+                ? 'bg-cyan-950/80 border-cyan-700/60 text-accent-sky'
+                : 'bg-emerald-950/80 border-emerald-700/60 text-emerald-300'
+                }`}
             >
-              {isAttended ? 'CHECKED IN' : 'VALID PASS'}
+              {isAttended ? 'CHECKED IN' : 'VALID GATE PASS'}
             </span>
           </div>
 
-          <h2 className="text-xl font-black tracking-tight leading-snug">
+          <h2 className="text-xl font-black text-dark-text tracking-tight leading-snug">
             {ticketData.event_title}
           </h2>
         </div>
 
-        {/* QR Section */}
-        <div className="p-8 flex flex-col items-center justify-center bg-slate-50 border-b-2 border-dashed border-slate-200 relative">
+        {/* QR Section with ticket notch cutouts */}
+        <div className="p-8 flex flex-col items-center justify-center bg-dark-surface/50 border-b-2 border-dashed border-dark-border relative">
           {/* Decorative Notch cutouts */}
-          <div className="absolute -left-4 -bottom-4 w-8 h-8 rounded-full bg-slate-100 border border-slate-300 z-10" />
-          <div className="absolute -right-4 -bottom-4 w-8 h-8 rounded-full bg-slate-100 border border-slate-300 z-10" />
+          <div className="absolute -left-4 -bottom-4 w-8 h-8 rounded-full bg-dark-bg border border-dark-border z-10" />
+          <div className="absolute -right-4 -bottom-4 w-8 h-8 rounded-full bg-dark-bg border border-dark-border z-10" />
 
           {qrDataUrl && (
-            <div className="p-4 bg-white rounded-2xl shadow-md border border-slate-200">
+            <div className="p-4 bg-white rounded-2xl shadow-2xl border-4 border-slate-100">
               <img src={qrDataUrl} alt="QR Access Pass" className="w-56 h-56" />
             </div>
           )}
 
-          <div className="mt-4 flex items-center gap-1.5 text-xs font-mono text-slate-400">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Encrypted Token: {qrCode?.slice(0, 18)}...</span>
+          <div className="mt-4 flex items-center gap-1.5 text-xs font-mono text-dark-muted">
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span>Token: {qrCode?.slice(0, 18)}...</span>
           </div>
         </div>
 
         {/* Event Schedule & Venue */}
-        <div className="p-6 space-y-3 bg-white text-xs text-slate-600">
+        <div className="p-6 space-y-3 bg-dark-card text-xs text-dark-muted">
           <div className="flex items-center gap-2.5">
-            <Calendar className="w-4 h-4 text-violet-600" />
-            <span className="font-semibold text-slate-800">
+            <Calendar className="w-4 h-4 text-primary-400" />
+            <span className="font-semibold text-dark-text">
               {formatDate(ticketData.event_date)}
             </span>
           </div>
           <div className="flex items-center gap-2.5">
-            <Clock className="w-4 h-4 text-violet-600" />
+            <Clock className="w-4 h-4 text-primary-400" />
             <span>Time: {formatTime(ticketData.event_time)}</span>
           </div>
           <div className="flex items-center gap-2.5">
-            <MapPin className="w-4 h-4 text-violet-600" />
+            <MapPin className="w-4 h-4 text-accent-sky" />
             <span>Venue: University Main Campus</span>
           </div>
         </div>
 
         {/* Ticket Footer */}
-        <div className="px-6 py-4 bg-slate-100 border-t border-slate-200 text-center">
-          <p className="text-[11px] text-slate-500 font-medium">
-            Please present this QR code to the entrance gate staff for check-in.
+        <div className="px-6 py-4 bg-dark-surface border-t border-dark-border text-center">
+          <p className="text-[11px] text-dark-muted font-medium">
+            Present this QR code to the entrance gate staff for sub-second check-in.
           </p>
         </div>
       </div>

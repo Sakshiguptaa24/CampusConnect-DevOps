@@ -2,7 +2,7 @@ import React from 'react';
 
 interface BadgeProps {
   children: React.ReactNode;
-  variant?: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+  variant?: 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
   size?: 'sm' | 'md';
   className?: string;
 }
@@ -14,24 +14,25 @@ export const Badge: React.FC<BadgeProps> = ({
   className = '',
 }) => {
   const variantStyles = {
-    primary: 'bg-violet-50 text-violet-700 border-violet-200',
-    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    warning: 'bg-amber-50 text-amber-700 border-amber-200',
-    danger: 'bg-rose-50 text-rose-700 border-rose-200',
-    info: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-    neutral: 'bg-slate-100 text-slate-700 border-slate-200',
+    primary: 'bg-primary-950/80 text-primary-300 border-primary-700/50 shadow-sm shadow-primary-950/50',
+    secondary: 'bg-accent-950/80 text-accent-sky border-accent-sky/40',
+    success: 'bg-emerald-950/80 text-emerald-300 border-emerald-700/50',
+    warning: 'bg-amber-950/80 text-amber-300 border-amber-700/50',
+    danger: 'bg-rose-950/80 text-rose-300 border-rose-700/50',
+    info: 'bg-sky-950/80 text-sky-300 border-sky-700/50',
+    neutral: 'bg-slate-800/80 text-slate-300 border-slate-700/50',
   };
 
   const sizeStyles = {
-    sm: 'text-xs px-2 py-0.5',
+    sm: 'text-[11px] px-2 py-0.5',
     md: 'text-xs font-semibold px-2.5 py-1',
   };
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border ${variantStyles[variant]} ${sizeStyles[size]} tracking-wide ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border backdrop-blur-sm ${variantStyles[variant]} ${sizeStyles[size]} tracking-wide ${className}`}
     >
-      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-75"></span>
+      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
       {children}
     </span>
   );

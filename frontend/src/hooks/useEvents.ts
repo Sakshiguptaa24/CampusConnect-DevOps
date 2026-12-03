@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '@/lib/api';
-import type { Event, EventFilters, PaginatedResponse } from '@/types';
+import type { Event, EventFilters } from '@/types';
 
 export function useEvents(initialFilters?: EventFilters) {
   const [events, setEvents] = useState<Event[]>([]);
@@ -21,6 +21,7 @@ export function useEvents(initialFilters?: EventFilters) {
       if (filters.date_to) params.date_to = filters.date_to;
       if (filters.is_active !== undefined) params.is_active = filters.is_active;
       params.page = filters.page || 1;
+      params.page_size = filters.limit || 12;
       params.limit = filters.limit || 12;
 
       const res = await api.get<any>('/events', { params });

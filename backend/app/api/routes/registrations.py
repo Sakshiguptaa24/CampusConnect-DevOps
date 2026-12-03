@@ -65,6 +65,22 @@ async def get_event_participants(
     current_user: User = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    from sqlalchemy import select
+    from app.models.event import Event
+
+    event_res = await db.execute(select(Event).where(Event.id == event_id))
+    event = event_res.scalar_one_or_none()
+    if not event:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Event not found",
+        )
+    if current_user.role != "super_admin" and (event.institution_id or 1) != (current_user.institution_id or 1):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-tenant event participant access denied.",
+        )
+
     participants = await registration_service.get_event_participants(db, event_id)
     return participants
 
@@ -76,16 +92,27 @@ async def get_registration_qr(
     db: AsyncSession = Depends(get_db),
 ):
     from sqlalchemy import select
+    from app.models.event import Event
     from app.models.registration import Registration
 
-    result = await db.execute(select(Registration).where(Registration.id == registration_id))
-    registration = result.scalar_one_or_none()
-    if not registration:
+    result = await db.execute(
+        select(Registration, Event)
+        .join(Event, Registration.event_id == Event.id)
+        .where(Registration.id == registration_id)
+    )
+    row = result.first()
+    if not row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Registration not found",
         )
-    if registration.user_id != current_user.id and not current_user.is_admin:
+    registration, event = row
+    is_owner = registration.user_id == current_user.id
+    is_super = current_user.role == "super_admin"
+    is_same_tenant_admin = bool(current_user.is_admin or current_user.role == "institution_admin") and (
+        event.institution_id or 1
+    ) == (current_user.institution_id or 1)
+    if not (is_owner or is_super or is_same_tenant_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to view this QR code",

@@ -70,3 +70,6 @@ test-results.xml
 prometheus_data/
 grafana_data/
 postgres_data/
+
+# User uploads & runtime storage
+uploads/

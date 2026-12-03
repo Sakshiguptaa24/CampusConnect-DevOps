@@ -31,13 +31,13 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
   return (
     <div className={`relative flex items-center ${className}`}>
-      <Search className="absolute left-3.5 w-5 h-5 text-slate-400 pointer-events-none" />
+      <Search className="absolute left-4 w-4 h-4 text-dark-muted pointer-events-none" />
       <input
         type="text"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-11 pr-10 py-2.5 bg-white border border-slate-200 rounded-xl text-sm placeholder:text-slate-400 text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-600 transition-all shadow-sm"
+        className="w-full pl-11 pr-10 py-3 bg-dark-card/90 border border-white/10 rounded-2xl text-sm placeholder:text-dark-muted/60 text-white focus:outline-none focus:border-futuristic-cyan/50 focus:ring-1 focus:ring-futuristic-cyan/30 transition-all shadow-inner backdrop-blur-md"
       />
       {searchTerm && (
         <button
@@ -45,7 +45,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             setSearchTerm('');
             onChange('');
           }}
-          className="absolute right-3 p-0.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors"
+          className="absolute right-3.5 p-1 text-dark-muted hover:text-white rounded-full hover:bg-dark-surface transition-colors"
         >
           <X className="w-4 h-4" />
         </button>

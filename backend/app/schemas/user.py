@@ -9,6 +9,8 @@ class UserCreate(BaseModel):
     password: str
     phone: Optional[str] = None
     department: Optional[str] = None
+    role: Optional[str] = "student"
+    institution_id: Optional[int] = None
 
 
 class UserLogin(BaseModel):
@@ -18,8 +20,10 @@ class UserLogin(BaseModel):
 
 class UserResponse(BaseModel):
     id: int
+    institution_id: Optional[int] = None
     email: str
     full_name: str
+    role: str = "student"
     is_admin: bool
     is_active: bool
     phone: Optional[str] = None
@@ -33,6 +37,8 @@ class UserUpdate(BaseModel):
     full_name: Optional[str] = None
     phone: Optional[str] = None
     department: Optional[str] = None
+    role: Optional[str] = None
+    institution_id: Optional[int] = None
 
 
 class Token(BaseModel):

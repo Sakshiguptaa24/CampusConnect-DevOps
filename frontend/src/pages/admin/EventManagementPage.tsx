@@ -15,7 +15,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
-import { formatDate } from '@/lib/utils';
+import { formatDate, getCategoryColor } from '@/lib/utils';
 import type { Event } from '@/types';
 
 export const EventManagementPage: React.FC = () => {
@@ -70,7 +70,7 @@ export const EventManagementPage: React.FC = () => {
       location: 'Science Hall 101',
       category: 'Technology',
       capacity: 50,
-      image_url: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800&auto=format&fit=crop&q=80',
+      image_url: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1200&auto=format&fit=crop&q=80',
     });
     setModalOpen(true);
   };
@@ -103,6 +103,7 @@ export const EventManagementPage: React.FC = () => {
       }
       setModalOpen(false);
       fetchEvents();
+      setTimeout(() => setNotification(null), 4000);
     } catch (err: any) {
       setNotification({
         type: 'error',
@@ -118,6 +119,7 @@ export const EventManagementPage: React.FC = () => {
       await api.delete(`/events/${eventToDelete.id}`);
       setNotification({ type: 'success', message: 'Event removed successfully.' });
       fetchEvents();
+      setTimeout(() => setNotification(null), 4000);
     } catch (err: any) {
       setNotification({
         type: 'error',
@@ -135,17 +137,17 @@ export const EventManagementPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-dark-border">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Events Management</h1>
-          <p className="text-xs text-slate-500 mt-1">
+          <h1 className="text-2xl font-black text-dark-text tracking-tight">Events Management</h1>
+          <p className="text-xs text-dark-muted mt-1">
             Create, modify schedules, adjust capacity limits, and monitor registrations
           </p>
         </div>
 
         <button
           onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs rounded-xl shadow-md shadow-violet-200 transition-all active:scale-95"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-primary-600 to-indigo-600 hover:from-primary-500 hover:to-indigo-500 text-white font-bold text-xs rounded-xl shadow-glow-primary transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
           <span>Add New Event</span>
@@ -154,90 +156,95 @@ export const EventManagementPage: React.FC = () => {
 
       {notification && (
         <div
-          className={`p-4 rounded-2xl flex items-center gap-2 text-xs font-semibold ${
-            notification.type === 'success'
-              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-              : 'bg-rose-50 text-rose-700 border border-rose-200'
-          }`}
+          className={`p-4 rounded-2xl text-xs flex items-center gap-2 border animate-fadeIn ${notification.type === 'success'
+            ? 'bg-emerald-950/70 border-emerald-800/40 text-emerald-300'
+            : 'bg-rose-950/70 border-rose-800/40 text-rose-300'
+            }`}
         >
           {notification.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
           ) : (
-            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
           )}
           <span>{notification.message}</span>
         </div>
       )}
 
-      {/* Filter / Search */}
-      <div className="flex items-center gap-4 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Filter events by title, genre, venue..."
-            className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500"
-          />
-        </div>
+      {/* Search Input */}
+      <div className="relative">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-dark-muted" />
+        <input
+          type="text"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Filter events by title, category, or venue..."
+          className="w-full pl-10 pr-4 py-2.5 bg-dark-card border border-dark-border rounded-xl text-xs text-dark-text placeholder:text-dark-muted/60 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500/60"
+        />
       </div>
 
-      {/* Events Table */}
+      {/* Events Roster Table */}
       {isLoading ? (
-        <LoadingSpinner text="Loading events..." className="py-20" />
+        <LoadingSpinner text="Fetching events..." className="py-20" />
       ) : (
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="bg-dark-card rounded-3xl border border-dark-border overflow-hidden shadow-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
-                <tr>
-                  <th className="py-3.5 px-4">Event Details</th>
+              <thead>
+                <tr className="border-b border-dark-border text-dark-muted uppercase font-bold text-[10px] tracking-wider bg-dark-surface/40">
+                  <th className="py-3.5 px-4">Title & Venue</th>
                   <th className="py-3.5 px-4">Category</th>
-                  <th className="py-3.5 px-4">Date & Time</th>
-                  <th className="py-3.5 px-4">Venue</th>
-                  <th className="py-3.5 px-4">Registered / Capacity</th>
+                  <th className="py-3.5 px-4">Schedule</th>
+                  <th className="py-3.5 px-4">Capacity</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-dark-border">
                 {filteredEvents.map((ev) => (
-                  <tr key={ev.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr key={ev.id} className="hover:bg-dark-surface/40 transition-colors">
                     <td className="py-3.5 px-4">
-                      <p className="font-bold text-slate-900 line-clamp-1">{ev.title}</p>
-                      <p className="text-[11px] text-slate-400 truncate max-w-xs">{ev.description}</p>
+                      <p className="font-bold text-dark-text">{ev.title}</p>
+                      <p className="text-[11px] text-dark-muted flex items-center gap-1 mt-0.5">
+                        <MapPin className="w-3 h-3 text-accent-sky" />
+                        <span>{ev.location}</span>
+                      </p>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 font-bold text-[10px]">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getCategoryColor(ev.category)}`}>
                         {ev.category}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-600">
-                      <p className="font-medium">{formatDate(ev.date)}</p>
-                      <p className="text-[11px] text-slate-400">{ev.time}</p>
+                    <td className="py-3.5 px-4 text-dark-muted">
+                      <div className="flex items-center gap-1.5 font-medium text-dark-text">
+                        <Calendar className="w-3 h-3 text-primary-400" />
+                        <span>{formatDate(ev.date)}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[11px] text-dark-muted mt-0.5">
+                        <Clock className="w-3 h-3" />
+                        <span>{ev.time}</span>
+                      </div>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-600 truncate max-w-xs">{ev.location}</td>
-                    <td className="py-3.5 px-4 font-bold text-slate-800">
-                      {ev.registered_count} / {ev.capacity}
+                    <td className="py-3.5 px-4 font-mono">
+                      <span className="font-bold text-dark-text">{ev.registered_count}</span>
+                      <span className="text-dark-muted"> / {ev.capacity}</span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => openEditModal(ev)}
-                          className="p-1.5 text-slate-500 hover:text-violet-600 hover:bg-violet-50 rounded-lg transition-colors"
+                          className="p-1.5 text-dark-muted hover:text-primary-400 hover:bg-dark-surface rounded-lg transition-colors"
                           title="Edit Event"
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => {
                             setEventToDelete(ev);
                             setDeleteConfirmOpen(true);
                           }}
-                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          className="p-1.5 text-dark-muted hover:text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors"
                           title="Delete Event"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
@@ -249,17 +256,17 @@ export const EventManagementPage: React.FC = () => {
         </div>
       )}
 
-      {/* Create / Edit Modal */}
+      {/* Create / Edit Event Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
-              <h3 className="text-lg font-bold text-slate-900">
-                {editingEvent ? 'Edit Event' : 'Create New Campus Event'}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-dark-bg/80 backdrop-blur-md animate-fadeIn">
+          <div className="bg-dark-card rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-dark-border max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-dark-border mb-6">
+              <h3 className="text-lg font-black text-dark-text">
+                {editingEvent ? 'Modify Event Details' : 'Create New Campus Event'}
               </h3>
               <button
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+                className="p-1 text-dark-muted hover:text-dark-text rounded-lg hover:bg-dark-surface"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -267,67 +274,69 @@ export const EventManagementPage: React.FC = () => {
 
             <form onSubmit={handleSave} className="space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                <label className="block text-[11px] font-bold text-dark-muted uppercase tracking-wider mb-1">
                   Event Title
                 </label>
                 <input
                   type="text"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="e.g. AI & Robotics National Symposium"
+                  placeholder="e.g. AI & Cloud Tech Summit 2026"
                   required
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                  className="w-full px-3.5 py-2.5 bg-dark-surface border border-dark-border rounded-xl text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500/30"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                <label className="block text-[11px] font-bold text-dark-muted uppercase tracking-wider mb-1">
                   Description
                 </label>
                 <textarea
-                  rows={3}
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="Detailed synopsis of the event..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                  rows={3}
+                  required
+                  className="w-full px-3.5 py-2.5 bg-dark-surface border border-dark-border rounded-xl text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500/30"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Date (YYYY-MM-DD)
+                  <label className="block text-[11px] font-bold text-dark-muted uppercase tracking-wider mb-1">
+                    Event Date
                   </label>
                   <input
                     type="date"
                     value={formData.date}
                     onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                     required
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full px-3.5 py-2.5 bg-dark-surface border border-dark-border rounded-xl text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500/30"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  <label className="block text-[11px] font-bold text-dark-muted uppercase tracking-wider mb-1">
                     Category
                   </label>
                   <select
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full px-3.5 py-2.5 bg-dark-surface border border-dark-border rounded-xl text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500/30"
                   >
                     <option value="Technology">Technology</option>
+                    <option value="Hackathons">Hackathons</option>
                     <option value="Cultural">Cultural</option>
                     <option value="Sports">Sports</option>
+                    <option value="Music">Music</option>
+                    <option value="Design">Design</option>
                     <option value="Workshop">Workshop</option>
                     <option value="Seminar">Seminar</option>
-                    <option value="Social">Social</option>
                   </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  <label className="block text-[11px] font-bold text-dark-muted uppercase tracking-wider mb-1">
                     Start Time
                   </label>
                   <input
@@ -335,75 +344,49 @@ export const EventManagementPage: React.FC = () => {
                     value={formData.time}
                     onChange={(e) => setFormData({ ...formData, time: e.target.value })}
                     required
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full px-3.5 py-2.5 bg-dark-surface border border-dark-border rounded-xl text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500/30"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    End Time (Optional)
-                  </label>
-                  <input
-                    type="time"
-                    value={formData.end_time}
-                    onChange={(e) => setFormData({ ...formData, end_time: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Venue / Location
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.location}
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                    placeholder="e.g. Auditorium Hall C"
-                    required
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Capacity (Seats)
+                  <label className="block text-[11px] font-bold text-dark-muted uppercase tracking-wider mb-1">
+                    Capacity
                   </label>
                   <input
                     type="number"
-                    min="1"
                     value={formData.capacity}
                     onChange={(e) => setFormData({ ...formData, capacity: parseInt(e.target.value) || 1 })}
+                    min={1}
                     required
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                    className="w-full px-3.5 py-2.5 bg-dark-surface border border-dark-border rounded-xl text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500/30"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Banner Image URL
+                <label className="block text-[11px] font-bold text-dark-muted uppercase tracking-wider mb-1">
+                  Venue / Location
                 </label>
                 <input
-                  type="url"
-                  value={formData.image_url}
-                  onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                  type="text"
+                  value={formData.location}
+                  onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                  placeholder="e.g. Main Auditorium, Science Block"
+                  required
+                  className="w-full px-3.5 py-2.5 bg-dark-surface border border-dark-border rounded-xl text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500/30"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+              <div className="pt-4 border-t border-dark-border flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl"
+                  className="px-4 py-2.5 bg-dark-surface text-dark-muted hover:text-dark-text rounded-xl"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-violet-600 hover:bg-violet-700 text-white font-bold rounded-xl shadow-md shadow-violet-200"
+                  className="px-5 py-2.5 bg-primary-600 hover:bg-primary-500 text-white font-bold rounded-xl shadow-glow-primary"
                 >
                   {editingEvent ? 'Save Changes' : 'Create Event'}
                 </button>
@@ -413,12 +396,13 @@ export const EventManagementPage: React.FC = () => {
         </div>
       )}
 
-      {/* Delete Confirmation */}
+      {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={deleteConfirmOpen}
         title="Delete Event?"
-        message={`Are you sure you want to permanently delete "${eventToDelete?.title}"? All existing registrations will also be removed.`}
+        message={`Are you sure you want to permanently delete "${eventToDelete?.title}"? All associated registrations and ticket passes will be revoked.`}
         confirmLabel="Yes, Delete Event"
+        cancelLabel="Cancel"
         isDestructive={true}
         onConfirm={handleDelete}
         onCancel={() => setDeleteConfirmOpen(false)}

@@ -1,0 +1,32 @@
+# ===================================================================
+# Render Blueprint (₹0 Free Web Service for CampusConnect 3.0 Backend)
+# ===================================================================
+# Connects to an external free PostgreSQL instance (e.g., Neon Free Tier).
+# No credit card required for Render Free Web Services.
+
+services:
+  - type: web
+    name: campusconnect-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: ENVIRONMENT
+        value: production
+      - key: ENABLE_DEMO_SEED
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "1440"
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

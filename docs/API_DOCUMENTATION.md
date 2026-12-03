@@ -1,4 +1,7 @@
-# CampusConnect — REST API Documentation
+> [!NOTE]
+> **LEGACY DOCUMENTATION (CampusConnect v1.0 Baseline):** This file is preserved for historical reference covering the original v1.0 single-tenant event hub. For the current multi-tenant **CampusConnect 3.0** API specification across all 21 route controllers, see [../API_DOCUMENTATION.md](../API_DOCUMENTATION.md).
+
+# CampusConnect — REST API Documentation (Legacy v1.0)
 
 **Base URL:** `http://localhost:8000/api`  
 **Interactive Swagger UI:** `http://localhost:8000/docs`  

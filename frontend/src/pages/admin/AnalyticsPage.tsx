@@ -42,7 +42,7 @@ export const AnalyticsPage: React.FC = () => {
       .finally(() => setIsLoading(false));
   }, []);
 
-  const COLORS = ['#7C3AED', '#4F46E5', '#06B6D4', '#10B981', '#F59E0B', '#EF4444'];
+  const COLORS = ['#6366F1', '#38BDF8', '#22C55E', '#F59E0B', '#A855F7', '#EC4899'];
 
   if (isLoading) {
     return <LoadingSpinner text="Computing university analytics..." className="py-24" />;
@@ -79,9 +79,9 @@ export const AnalyticsPage: React.FC = () => {
 
   return (
     <div className="space-y-8 animate-fadeIn">
-      <div>
-        <h1 className="text-2xl font-black text-slate-900 tracking-tight">University Analytics</h1>
-        <p className="text-xs text-slate-500 mt-1">
+      <div className="pb-6 border-b border-dark-border">
+        <h1 className="text-2xl font-black text-dark-text tracking-tight">University Analytics</h1>
+        <p className="text-xs text-dark-muted mt-1">
           Deep telemetry across registrations, engagement velocity, and event turnout rates
         </p>
       </div>
@@ -120,62 +120,61 @@ export const AnalyticsPage: React.FC = () => {
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Registration Velocity Line Chart */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
-          <div className="mb-4">
-            <h3 className="text-base font-bold text-slate-900">Registration Trajectory</h3>
-            <p className="text-xs text-slate-400">Cumulative student registrations over time</p>
+        {/* Capacity vs Registered Bar Chart */}
+        <div className="bg-dark-card rounded-3xl border border-dark-border p-6 shadow-card">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-dark-text mb-4">
+            Seat Capacity vs Registrations
+          </h3>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={eventBarData}>
+                <XAxis dataKey="name" stroke="#64748B" fontSize={10} tickLine={false} />
+                <YAxis stroke="#64748B" fontSize={10} tickLine={false} axisLine={false} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#111827',
+                    borderColor: 'rgba(148, 163, 184, 0.15)',
+                    borderRadius: '12px',
+                    color: '#F8FAFC',
+                    fontSize: '12px',
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
+                <Bar dataKey="capacity" fill="#1E293B" name="Total Capacity" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="registered" fill="#6366F1" name="Registered" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
+        </div>
+
+        {/* Registration Velocity Line Chart */}
+        <div className="bg-dark-card rounded-3xl border border-dark-border p-6 shadow-card">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-dark-text mb-4">
+            Registration Growth Curve
+          </h3>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartTrends}>
-                <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                <XAxis dataKey="date" stroke="#64748B" fontSize={10} tickLine={false} />
+                <YAxis stroke="#64748B" fontSize={10} tickLine={false} axisLine={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#1e293b',
+                    backgroundColor: '#111827',
+                    borderColor: 'rgba(148, 163, 184, 0.15)',
                     borderRadius: '12px',
-                    color: '#fff',
-                    border: 'none',
+                    color: '#F8FAFC',
                     fontSize: '12px',
                   }}
                 />
                 <Line
                   type="monotone"
                   dataKey="count"
-                  stroke="#7C3AED"
+                  stroke="#38BDF8"
                   strokeWidth={3}
-                  dot={{ r: 4, fill: '#7C3AED' }}
+                  dot={{ fill: '#38BDF8', r: 4 }}
+                  activeDot={{ r: 6 }}
                 />
               </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Capacity vs Registered Bar Chart */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
-          <div className="mb-4">
-            <h3 className="text-base font-bold text-slate-900">Event Capacity Utilization</h3>
-            <p className="text-xs text-slate-400">Registered seats vs max capacity allocation</p>
-          </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={eventBarData}>
-                <XAxis dataKey="name" stroke="#94a3b8" fontSize={10} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#1e293b',
-                    borderRadius: '12px',
-                    color: '#fff',
-                    border: 'none',
-                    fontSize: '12px',
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Bar dataKey="registered" fill="#7C3AED" radius={[6, 6, 0, 0]} name="Registered" />
-                <Bar dataKey="capacity" fill="#E2E8F0" radius={[6, 6, 0, 0]} name="Max Capacity" />
-              </BarChart>
             </ResponsiveContainer>
           </div>
         </div>

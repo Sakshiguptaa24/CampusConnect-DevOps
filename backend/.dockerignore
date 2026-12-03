@@ -1,0 +1,38 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+
+# Python Caches & Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+test-results.xml
+
+# Local SQLite Databases
+*.db
+*.db-journal
+*.sqlite3
+
+# Runtime Uploads & User Files
+uploads/
+
+# Logs & OS/IDE Files
+*.log
+logs/
+.git/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

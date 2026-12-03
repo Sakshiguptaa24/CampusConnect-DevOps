@@ -73,10 +73,10 @@ export const ParticipantManagementPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Header & Event Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-dark-border">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Participant Roster</h1>
-          <p className="text-xs text-slate-500 mt-1">
+          <h1 className="text-2xl font-black text-dark-text tracking-tight">Participant Roster</h1>
+          <p className="text-xs text-dark-muted mt-1">
             Track confirmed registrations, waitlist standings, and export attendance records
           </p>
         </div>
@@ -86,10 +86,10 @@ export const ParticipantManagementPage: React.FC = () => {
           <select
             value={selectedEventId}
             onChange={(e) => setSearchParams({ eventId: e.target.value })}
-            className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500 shadow-sm"
+            className="px-3.5 py-2.5 bg-dark-card border border-dark-border rounded-xl text-xs font-bold text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500/30 shadow-card"
           >
             {events.map((ev) => (
-              <option key={ev.id} value={ev.id}>
+              <option key={ev.id} value={ev.id} className="bg-dark-card text-dark-text">
                 {ev.title} ({ev.registered_count}/{ev.capacity})
               </option>
             ))}
@@ -98,7 +98,7 @@ export const ParticipantManagementPage: React.FC = () => {
           <button
             onClick={handleExportCSV}
             disabled={exportLoading || participants.length === 0}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-200 transition-all disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-md transition-all disabled:opacity-40"
           >
             <FileDown className="w-4 h-4" />
             <span>{exportLoading ? 'Exporting...' : 'Export CSV'}</span>
@@ -109,25 +109,25 @@ export const ParticipantManagementPage: React.FC = () => {
       {/* Summary Chips */}
       {currentEvent && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-xs text-slate-400">Total Registered</span>
-            <p className="text-xl font-bold text-slate-900">{participants.length}</p>
+          <div className="bg-dark-card p-4 rounded-2xl border border-dark-border shadow-card">
+            <span className="text-[10px] uppercase font-bold text-dark-muted tracking-wider">Total Registered</span>
+            <p className="text-2xl font-black text-dark-text mt-1">{participants.length}</p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-xs text-slate-400">Confirmed Attendees</span>
-            <p className="text-xl font-bold text-emerald-600">
+          <div className="bg-dark-card p-4 rounded-2xl border border-dark-border shadow-card">
+            <span className="text-[10px] uppercase font-bold text-dark-muted tracking-wider">Confirmed</span>
+            <p className="text-2xl font-black text-emerald-400 mt-1">
               {participants.filter((p) => p.status === 'confirmed').length}
             </p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-xs text-slate-400">Waitlisted</span>
-            <p className="text-xl font-bold text-amber-600">
+          <div className="bg-dark-card p-4 rounded-2xl border border-dark-border shadow-card">
+            <span className="text-[10px] uppercase font-bold text-dark-muted tracking-wider">Waitlisted</span>
+            <p className="text-2xl font-black text-amber-400 mt-1">
               {participants.filter((p) => p.status === 'waitlisted').length}
             </p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <span className="text-xs text-slate-400">Checked In (Attended)</span>
-            <p className="text-xl font-bold text-cyan-600">
+          <div className="bg-dark-card p-4 rounded-2xl border border-dark-border shadow-card">
+            <span className="text-[10px] uppercase font-bold text-dark-muted tracking-wider">Attended</span>
+            <p className="text-2xl font-black text-accent-sky mt-1">
               {participants.filter((p) => p.status === 'attended').length}
             </p>
           </div>
@@ -135,67 +135,64 @@ export const ParticipantManagementPage: React.FC = () => {
       )}
 
       {/* Search Input */}
-      <div className="flex items-center gap-4 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search attendees by name, email, department..."
-            className="w-full pl-9 pr-4 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500"
-          />
-        </div>
+      <div className="relative">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-dark-muted" />
+        <input
+          type="text"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Search by student name, email, or department..."
+          className="w-full pl-10 pr-4 py-2.5 bg-dark-card border border-dark-border rounded-xl text-xs text-dark-text placeholder:text-dark-muted/60 focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+        />
       </div>
 
-      {/* Table */}
+      {/* Participants Table */}
       {isLoading ? (
-        <LoadingSpinner text="Fetching attendee rosters..." className="py-20" />
+        <LoadingSpinner text="Retrieving participant roster..." className="py-20" />
       ) : filteredParticipants.length === 0 ? (
         <EmptyState
-          title="No participants found"
-          description="There are currently no registered attendees for this event matching your query."
+          title="No registered participants yet"
+          description="Participants will appear here once students reserve passes for this event."
         />
       ) : (
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-dark-card rounded-3xl border border-dark-border overflow-hidden shadow-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
-                <tr>
+              <thead>
+                <tr className="border-b border-dark-border text-dark-muted uppercase font-bold text-[10px] tracking-wider bg-dark-surface/40">
                   <th className="py-3.5 px-4">Attendee Name</th>
                   <th className="py-3.5 px-4">Email</th>
                   <th className="py-3.5 px-4">Department</th>
                   <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4">Registered Date</th>
-                  <th className="py-3.5 px-4 text-right">QR Pass Token</th>
+                  <th className="py-3.5 px-4 text-right">Pass Token</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-dark-border">
                 {filteredParticipants.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3.5 px-4 font-bold text-slate-900">{p.user_name}</td>
-                    <td className="py-3.5 px-4 text-slate-600">{p.user_email}</td>
-                    <td className="py-3.5 px-4 text-slate-600">{p.user_department || '—'}</td>
+                  <tr key={p.id} className="hover:bg-dark-surface/40 transition-colors">
+                    <td className="py-3.5 px-4 font-bold text-dark-text">
+                      {p.user_name || 'Student Attendee'}
+                    </td>
+                    <td className="py-3.5 px-4 text-dark-muted">{p.user_email}</td>
+                    <td className="py-3.5 px-4 text-dark-muted">
+                      {p.user_department || 'Computer Science'}
+                    </td>
                     <td className="py-3.5 px-4">
                       <span
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                          p.status === 'confirmed'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : p.status === 'waitlisted'
-                            ? 'bg-amber-100 text-amber-700'
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${p.status === 'confirmed'
+                          ? 'bg-emerald-950/70 border-emerald-700/50 text-emerald-300'
+                          : p.status === 'waitlisted'
+                            ? 'bg-amber-950/70 border-amber-700/50 text-amber-300'
                             : p.status === 'attended'
-                            ? 'bg-cyan-100 text-cyan-700'
-                            : 'bg-rose-100 text-rose-700'
-                        }`}
+                              ? 'bg-cyan-950/70 border-cyan-700/50 text-cyan-300'
+                              : 'bg-rose-950/70 border-rose-700/50 text-rose-300'
+                          }`}
                       >
-                        {p.status === 'waitlisted' ? `WAITLIST #${p.waitlist_position}` : p.status}
+                        {p.status === 'waitlisted' ? `Waitlist #${p.waitlist_position}` : p.status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-500">
-                      {p.registered_at ? formatDate(p.registered_at) : '—'}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-[11px] text-slate-400 text-right">
-                      {p.qr_code?.slice(0, 14)}...
+                    <td className="py-3.5 px-4 text-right font-mono text-[11px] text-dark-muted">
+                      {p.qr_code ? `${p.qr_code.slice(0, 12)}...` : 'N/A'}
                     </td>
                   </tr>
                 ))}

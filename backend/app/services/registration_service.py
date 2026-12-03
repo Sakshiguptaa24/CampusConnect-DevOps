@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.registration import Registration
 from app.models.event import Event
 from app.models.user import User
+from app.models.notification import Notification
 
 
 async def register_for_event(db: AsyncSession, user_id: int, event_id: int) -> Registration:
@@ -19,6 +20,15 @@ async def register_for_event(db: AsyncSession, user_id: int, event_id: int) -> R
         raise ValueError("Event not found")
     if not event.is_active:
         raise ValueError("Event is no longer active")
+
+    # Tenant verification: Student cannot register for an event in another institution
+    user_res = await db.execute(select(User).where(User.id == user_id))
+    user = user_res.scalar_one_or_none()
+    if user and event.institution_id and user.institution_id:
+        if event.institution_id != user.institution_id and user.role != "super_admin":
+            raise ValueError(
+                "Cross-tenant registration is not permitted. You cannot register for another university's events."
+            )
 
     # Check for existing active registration (not cancelled)
     existing_result = await db.execute(
@@ -85,6 +95,18 @@ async def register_for_event(db: AsyncSession, user_id: int, event_id: int) -> R
         waitlist_position=waitlist_position,
     )
     db.add(registration)
+
+    # Workflow notification
+    notif = Notification(
+        institution_id=event.institution_id or 1,
+        user_id=user_id,
+        title=f"Registration Confirmed: {event.title}" if status == "confirmed" else f"Waitlisted: {event.title}",
+        message=f"You are {status} for {event.title} on {event.date} at {event.time}.",
+        type="event",
+        link=f"/events/{event.id}",
+    )
+    db.add(notif)
+
     await db.commit()
     await db.refresh(registration)
     return registration
@@ -133,6 +155,17 @@ async def cancel_registration(db: AsyncSession, user_id: int, event_id: int) -> 
                 next_in_line.status = "confirmed"
                 next_in_line.waitlist_position = None
                 event.registered_count += 1
+
+                # Send waitlist promotion notification
+                promote_notif = Notification(
+                    institution_id=event.institution_id or 1,
+                    user_id=next_in_line.user_id,
+                    title=f"Waitlist Promotion: {event.title}",
+                    message=f"Great news! A slot opened up and your registration for {event.title} is now confirmed!",
+                    type="event",
+                    link=f"/events/{event.id}",
+                )
+                db.add(promote_notif)
 
     await db.commit()
     await db.refresh(registration)

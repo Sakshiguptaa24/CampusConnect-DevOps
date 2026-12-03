@@ -23,6 +23,7 @@ async def verify_qr_code(db: AsyncSession, qr_code: str) -> Optional[dict]:
         "registration_id": reg.id,
         "user_id": reg.user_id,
         "event_id": reg.event_id,
+        "institution_id": event.institution_id or 1,
         "status": reg.status,
         "event_title": event.title,
         "event_date": event.date,
@@ -30,7 +31,7 @@ async def verify_qr_code(db: AsyncSession, qr_code: str) -> Optional[dict]:
     }
 
 
-async def mark_attended(db: AsyncSession, qr_code: str) -> dict:
+async def mark_attended(db: AsyncSession, qr_code: str, admin_tenant_id: Optional[int] = None) -> dict:
     """Mark a registration as attended via QR code."""
     result = await db.execute(
         select(Registration, Event, User)
@@ -43,6 +44,10 @@ async def mark_attended(db: AsyncSession, qr_code: str) -> dict:
         raise ValueError("Invalid QR code")
 
     registration, event, user = row
+
+    if admin_tenant_id is not None and event.institution_id:
+        if event.institution_id != admin_tenant_id:
+            raise ValueError("Cross-tenant check-in forbidden. This event belongs to another institution.")
 
     if registration.status == "attended":
         raise ValueError("Attendance already marked for this registration")

@@ -1,4 +1,7 @@
-# CampusConnect — Step-by-Step Demo Walkthrough
+> [!NOTE]
+> **LEGACY DOCUMENTATION (CampusConnect v1.0 Baseline):** This file is preserved for historical reference covering the original v1.0 single-tenant walkthrough. For the current multi-tenant **CampusConnect 3.0** demonstration guide, see [../DEMO_GUIDE.md](../DEMO_GUIDE.md).
+
+# CampusConnect — Step-by-Step Demo Walkthrough (Legacy v1.0)
 
 This guide walks through both student and administrator user journeys to showcase all implemented capabilities.
 
