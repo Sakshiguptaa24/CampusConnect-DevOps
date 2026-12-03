@@ -1,8 +1,9 @@
 import asyncio
-import base64
+from html import escape
 import io
 import os
 import sys
+import tempfile
 from datetime import datetime, timezone
 
 import numpy as np
@@ -14,7 +15,7 @@ import streamlit as st
 
 # Configure page settings
 st.set_page_config(
-    page_title="CampusConnect — Smart Event Hub",
+    page_title="CampusConnect — Event Hub Demo",
     page_icon="🎓",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -26,13 +27,14 @@ BACKEND_DIR = os.path.join(BASE_DIR, "backend")
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
-# Set database path to backend/campusconnect.db or default
-DB_PATH = os.path.join(BACKEND_DIR, "campusconnect.db")
-os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{DB_PATH}")
+# Always isolate Streamlit demo persistence to a dedicated temporary SQLite file so it
+# never connects to or modifies backend/campusconnect.db or any production database.
+STREAMLIT_DB_PATH = os.path.join(tempfile.gettempdir(), "campusconnect_streamlit_eventhub.db")
+os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{STREAMLIT_DB_PATH}"
 
-from app.core.database import async_session_maker, create_all_tables, engine, Base
+from app.core.database import async_session_maker, create_all_tables
 from app.core.security import verify_password, get_password_hash
-from app.core.seed import seed_database
+from app.core.seed import _seed_demo_entities
 from app.models.user import User
 from app.models.event import Event
 from app.models.registration import Registration
@@ -62,33 +64,27 @@ def run_async(coro):
 
 
 # -------------------------------------------------------------
-# DATABASE INITIALIZATION
+# DATABASE INITIALIZATION (SAFE STUDENT-ONLY DEMO SEED)
 # -------------------------------------------------------------
 @st.cache_resource
 def initialize_database():
-    """Ensure database schema is created and initial data is seeded."""
+    """Create schema if missing and idempotently seed safe non-admin demo data."""
     async def _init():
         await create_all_tables()
         async with async_session_maker() as db:
             result = await db.execute(select(func.count(User.id)))
             user_count = result.scalar() or 0
             if user_count == 0:
-                await seed_database(db)
+                await _seed_demo_entities(
+                    db,
+                    include_super_admin=False,
+                    use_random_privileged_passwords=True,
+                )
     run_async(_init())
     return True
 
+
 initialize_database()
-
-
-def reset_database_action():
-    """Wipe and re-seed the demo database to fresh pristine state."""
-    async def _reset():
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.drop_all)
-            await conn.run_sync(Base.metadata.create_all)
-        async with async_session_maker() as db:
-            await seed_database(db)
-    run_async(_reset())
 
 
 # -------------------------------------------------------------
@@ -300,21 +296,23 @@ def logout_action():
 # -------------------------------------------------------------
 with st.sidebar:
     st.markdown("### 🎓 **CampusConnect**")
-    st.caption("Smart College Event & Attendance Hub")
+    st.caption("Event Hub Demo (Streamlit Subset)")
     st.markdown("---")
 
     if st.session_state.authenticated and st.session_state.user:
         user = st.session_state.user
         role_label = "🛡️ Administrator" if user["is_admin"] else "🎓 Student"
-        st.markdown(f"**Signed in as:**")
-        st.markdown(f"**{user['full_name']}**")
+        inst_label = "Metro State University" if user.get("institution_id") == 2 else "Apex Institute"
+        st.markdown("**Signed in as:**")
+        st.markdown(f"**{escape(user['full_name'])}**")
         st.caption(f"{user['email']} • {role_label}")
-        
+        st.caption(f"Campus: {inst_label}")
+
         if user.get("department"):
             st.caption(f"Dept: {user['department']}")
-        
+
         st.markdown("---")
-        
+
         # Navigation Options based on Role
         if user["is_admin"]:
             page = st.radio(
@@ -337,25 +335,21 @@ with st.sidebar:
                 ],
                 label_visibility="collapsed",
             )
-            
+
         st.markdown("---")
         if st.button("🚪 Sign Out", use_container_width=True):
             logout_action()
     else:
         page = "Login"
-        st.info("👋 Welcome! Sign in or use the 1-Click Demo buttons below to explore.")
+        st.info("👋 Welcome! Sign in with a demo student account below to explore Event Hub.")
 
     st.markdown("---")
-    st.markdown("#### ⚙️ Demo Controls")
-    st.caption("Reset sample database back to pristine initial state (8 events, fresh tickets).")
-    if st.button("🔄 Reset Demo Database", use_container_width=True):
-        with st.spinner("Resetting demo database..."):
-            reset_database_action()
-        st.success("Database restored to default demo state!")
-        st.rerun()
-
-    st.markdown("---")
-    st.caption("Public Educational Demonstration • ₹0 Free Hosting • Streamlit Cloud")
+    st.markdown("#### ℹ️ Demo Scope & Storage")
+    st.caption(
+        "This Streamlit portal runs the **Event Hub subset** on temporary SQLite demo storage. "
+        "Registrations persist during active use and reset automatically when the free container restarts."
+    )
+    st.caption("₹0 Free Hosting • Streamlit Community Cloud")
 
 
 # -------------------------------------------------------------
@@ -365,21 +359,30 @@ if not st.session_state.authenticated:
     # Hero Banner
     st.markdown("""
     <div class="hero-banner">
-        <div class="sandbox-badge">🎓 Public Educational Showcase • ₹0 Free Community Cloud Demo</div>
-        <h1 class="hero-title">CampusConnect</h1>
+        <div class="sandbox-badge">🎓 CampusConnect Event Hub Demo • ₹0 Streamlit Community Cloud</div>
+        <h1 class="hero-title">CampusConnect Event Hub</h1>
         <p class="hero-subtitle">
-            Smart College Event Registration & Gate Attendance System.<br>
-            Featuring <b>sub-second QR pass verification</b>, <b>automated waitlist promotion</b>, and <b>real-time capacity analytics</b>.
+            Interactive Event Discovery, Seat Reservation, Automated Waitlist Promotion, and Digital QR Pass Demo.<br>
+            <i>Focused Streamlit Event Hub subset of the 15-module React + FastAPI CampusConnect 3.0 platform.</i>
         </p>
     </div>
     """, unsafe_allow_html=True)
 
-    # 1-Click Instant Demo Login Buttons
-    st.markdown("### ⚡ Instant Demo Access (1-Click)")
+    with st.expander("ℹ️ Included Here vs. Full CampusConnect 3.0 (15 Modules)", expanded=False):
+        st.markdown(
+            """
+            - **Included in this Streamlit Event Hub Demo:** Event exploration & search, category filtering, seat reservation & automatic waitlist promotion, digital QR ticket generation & PNG pass download, student dashboard & activity history, and student self-registration.
+            - **Not included in this Streamlit subset (preserved in the React + FastAPI CampusConnect 3.0 codebase on GitHub):** Campus Feed, Student Clubs, Academic Resources Hub, Facilities & Labs Booking, Campus Helpdesk, Lost & Found, Student Network & Study Groups, Academic Planner, Student Marketplace, Campus Polls, Notifications Engine, Universal Search, Campus AI Assistant, and Multi-Tenant SaaS Super Admin Console.
+            - **Public Demo Security:** Only standard student demo accounts are enabled publicly. No Admin or Super Admin credentials are exposed here.
+            """
+        )
+
+    # 1-Click Safe Demo Student Access Buttons
+    st.markdown("### ⚡ Instant Student Demo Access (1-Click)")
     demo_col1, demo_col2 = st.columns(2)
-    
+
     with demo_col1:
-        if st.button("🎓 Sign In as Demo Student (Alex Johnson)", use_container_width=True, type="primary"):
+        if st.button("🎓 Demo Student — Apex Institute (Alex Johnson)", use_container_width=True, type="primary"):
             async def _auth_student():
                 async with async_session_maker() as db:
                     res = await db.execute(select(User).where(User.email == "student@campusconnect.com"))
@@ -388,41 +391,49 @@ if not st.session_state.authenticated:
             if st_user:
                 login_action({
                     "id": st_user.id,
+                    "institution_id": st_user.institution_id or 1,
                     "email": st_user.email,
                     "full_name": st_user.full_name,
-                    "is_admin": st_user.is_admin,
+                    "is_admin": False,
                     "department": st_user.department,
                 })
                 st.rerun()
 
     with demo_col2:
-        if st.button("🛡️ Sign In as Demo Administrator (Admin)", use_container_width=True):
-            async def _auth_admin():
+        if st.button("🏛️ Demo Student — Metro State (Jordan Lee)", use_container_width=True):
+            async def _auth_metro_student():
                 async with async_session_maker() as db:
-                    res = await db.execute(select(User).where(User.email == "admin@campusconnect.com"))
+                    res = await db.execute(select(User).where(User.email == "student@metro.edu"))
                     return res.scalar_one_or_none()
-            ad_user = run_async(_auth_admin())
-            if ad_user:
+            metro_user = run_async(_auth_metro_student())
+            if metro_user:
                 login_action({
-                    "id": ad_user.id,
-                    "email": ad_user.email,
-                    "full_name": ad_user.full_name,
-                    "is_admin": ad_user.is_admin,
-                    "department": ad_user.department,
+                    "id": metro_user.id,
+                    "institution_id": metro_user.institution_id or 2,
+                    "email": metro_user.email,
+                    "full_name": metro_user.full_name,
+                    "is_admin": False,
+                    "department": metro_user.department,
                 })
                 st.rerun()
+
+    st.caption(
+        "Public demo student logins (student permissions only): "
+        "`student@campusconnect.com` / `Student@123` (Apex Institute) • "
+        "`student@metro.edu` / `MetroStudent@123` (Metro State)"
+    )
 
     st.markdown("---")
 
     # Tabs for Manual Login / Register
     tab_signin, tab_signup = st.tabs(["🔐 Sign In with Password", "📝 New Student Registration"])
-    
+
     with tab_signin:
         with st.form("signin_form"):
             email_in = st.text_input("College Email Address", placeholder="e.g. student@campusconnect.com")
             password_in = st.text_input("Password", type="password")
             submit_login = st.form_submit_button("Sign In", use_container_width=True)
-            
+
             if submit_login:
                 if not email_in or not password_in:
                     st.error("Please provide both email and password.")
@@ -431,9 +442,10 @@ if not st.session_state.authenticated:
                         async with async_session_maker() as db:
                             res = await db.execute(select(User).where(User.email == email_in.strip()))
                             u = res.scalar_one_or_none()
-                            if u and verify_password(password_in, u.hashed_password):
+                            if u and u.is_active and verify_password(password_in, u.hashed_password):
                                 return {
                                     "id": u.id,
+                                    "institution_id": u.institution_id or 1,
                                     "email": u.email,
                                     "full_name": u.full_name,
                                     "is_admin": u.is_admin,
@@ -445,7 +457,7 @@ if not st.session_state.authenticated:
                         login_action(user_match)
                         st.rerun()
                     else:
-                        st.error("Invalid email or password. You can also use the 1-Click Demo buttons above.")
+                        st.error("Invalid email or password. Use a demo student account above or create a student account.")
 
     with tab_signup:
         with st.form("signup_form"):
@@ -461,15 +473,16 @@ if not st.session_state.authenticated:
                 else:
                     async def _register():
                         async with async_session_maker() as db:
-                            # Check email exists
                             existing = await db.execute(select(User).where(User.email == reg_email.strip()))
                             if existing.scalar_one_or_none():
                                 return False, "This email is already registered."
                             new_u = User(
+                                institution_id=1,
                                 email=reg_email.strip(),
                                 full_name=reg_name.strip(),
                                 hashed_password=get_password_hash(reg_pass),
                                 department=reg_dept.strip() if reg_dept else "General",
+                                role="student",
                                 is_admin=False,
                                 is_active=True,
                             )
@@ -478,9 +491,10 @@ if not st.session_state.authenticated:
                             await db.refresh(new_u)
                             return True, {
                                 "id": new_u.id,
+                                "institution_id": new_u.institution_id or 1,
                                 "email": new_u.email,
                                 "full_name": new_u.full_name,
-                                "is_admin": new_u.is_admin,
+                                "is_admin": False,
                                 "department": new_u.department,
                             }
                     ok, res = run_async(_register())
@@ -493,10 +507,10 @@ if not st.session_state.authenticated:
 
     # Public Event Preview for Guests
     st.markdown("---")
-    st.markdown("### 📅 Upcoming Campus Events Preview")
+    st.markdown("### 📅 Upcoming Campus Events Preview (Apex Institute)")
     async def _get_public_events():
         async with async_session_maker() as db:
-            events, _ = await event_service.get_events(db, page_size=6)
+            events, _ = await event_service.get_events(db, page_size=6, institution_id=1)
             return events
     preview_events = run_async(_get_public_events())
     
@@ -550,6 +564,7 @@ elif st.session_state.authenticated and st.session_state.role == "student":
                     search=search_arg,
                     category=cat_arg,
                     page_size=50,
+                    institution_id=user.get("institution_id", 1),
                 )
                 
                 # Fetch user's active registrations to display status on card
@@ -751,7 +766,7 @@ elif st.session_state.authenticated and st.session_state.role == "student":
                     "Date": r["event_date"],
                     "Time": r["event_time"],
                     "Status": r["status"].upper(),
-                    "Waitlist Position": r.get("waitlist_position") or "-",
+                    "Waitlist Position": str(r.get("waitlist_position") or "-"),
                     "Ticket ID": r["qr_code"][:16] + "...",
                 })
             st.dataframe(pd.DataFrame(table_data), use_container_width=True)
@@ -774,9 +789,10 @@ elif st.session_state.authenticated and st.session_state.role == "admin":
 
         async def _fetch_admin_analytics():
             async with async_session_maker() as db:
-                analytics = await analytics_service.get_dashboard_analytics(db)
-                cat_stats = await analytics_service.get_event_category_stats(db)
-                events, _ = await event_service.get_events(db, page_size=100)
+                tenant_id = admin_user.get("institution_id", 1)
+                analytics = await analytics_service.get_dashboard_stats(db, institution_id=tenant_id)
+                cat_stats = await analytics_service.get_category_stats(db, institution_id=tenant_id)
+                events, _ = await event_service.get_events(db, page_size=100, institution_id=tenant_id)
                 return analytics, cat_stats, events
 
         analytics_data, cat_stats_data, all_events = run_async(_fetch_admin_analytics())
@@ -800,15 +816,15 @@ elif st.session_state.authenticated and st.session_state.role == "admin":
         with m3:
             st.markdown(f"""
             <div class="metric-card">
-                <div class="metric-value">{analytics_data['attendance_rate_percent']}%</div>
+                <div class="metric-value">{analytics_data['attendance_rate']}%</div>
                 <div class="metric-label">Gate Turnout Rate</div>
             </div>
             """, unsafe_allow_html=True)
         with m4:
             st.markdown(f"""
             <div class="metric-card">
-                <div class="metric-value">{analytics_data['waitlisted_registrations']}</div>
-                <div class="metric-label">Waitlisted Students</div>
+                <div class="metric-value">{analytics_data['total_attended']}</div>
+                <div class="metric-label">Checked-in Attendees</div>
             </div>
             """, unsafe_allow_html=True)
 
@@ -817,18 +833,18 @@ elif st.session_state.authenticated and st.session_state.role == "admin":
         # Visual Plotly Charts
         ch_col1, ch_col2 = st.columns(2)
         with ch_col1:
-            st.markdown("#### Event Registration Status Breakdown")
+            st.markdown("#### Event Registration Summary")
+            confirmed_only = max(0, analytics_data["total_registrations"] - analytics_data["total_attended"])
             chart_status_df = pd.DataFrame([
-                {"Status": "Confirmed", "Count": analytics_data["confirmed_registrations"]},
-                {"Status": "Attended", "Count": analytics_data["attended_registrations"]},
-                {"Status": "Waitlisted", "Count": analytics_data["waitlisted_registrations"]},
+                {"Status": "Registered (Pending Check-in)", "Count": confirmed_only},
+                {"Status": "Attended", "Count": analytics_data["total_attended"]},
             ])
             fig_bar = px.bar(
                 chart_status_df,
                 x="Status",
                 y="Count",
                 color="Status",
-                color_discrete_map={"Confirmed": "#10B981", "Attended": "#6366F1", "Waitlisted": "#F59E0B"},
+                color_discrete_map={"Registered (Pending Check-in)": "#10B981", "Attended": "#6366F1"},
                 text="Count",
             )
             fig_bar.update_layout(showlegend=False, margin=dict(l=20, r=20, t=20, b=20))
