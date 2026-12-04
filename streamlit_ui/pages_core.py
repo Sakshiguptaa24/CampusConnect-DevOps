@@ -27,6 +27,7 @@ from streamlit_ui.theme import (
     badge_html,
     esc,
     image_to_data_uri,
+    render_html,
     render_kpi_card,
     render_responsive_image,
     style_plotly_dark,
@@ -102,8 +103,7 @@ def render_dashboard_page(user: dict) -> None:
     inst_name = inst.name if inst else user.get("institution_name", "CampusConnect")
     active_regs = [r for r in regs if r["status"] != "cancelled"]
 
-    # Hero Welcome Banner
-    st.markdown(
+    render_html(
         f"""
         <div class="cc-hero">
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:0.75rem;">
@@ -116,11 +116,9 @@ def render_dashboard_page(user: dict) -> None:
                 Real-time campus telemetry across events, passes, clubs, planner schedules, facilities, and notifications.
             </p>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
-    # Top KPIs
     k1, k2, k3, k4 = st.columns(4)
     with k1:
         render_kpi_card("Upcoming Events", len(events), f"Active in {inst_name}")
@@ -131,9 +129,8 @@ def render_dashboard_page(user: dict) -> None:
     with k4:
         render_kpi_card("Clubs & Planner", f"{clubs_cnt} / {tasks_cnt}", "Campus clubs / planner items")
 
-    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+    render_html("<div style='height:0.65rem;'></div>")
 
-    # Quick Actions
     st.markdown("### ⚡ Quick Actions")
     qa1, qa2, qa3, qa4 = st.columns(4)
     with qa1:
@@ -151,7 +148,6 @@ def render_dashboard_page(user: dict) -> None:
 
     st.markdown("---")
 
-    # Charts Row
     ch1, ch2 = st.columns(2)
     with ch1:
         st.markdown("#### 📊 Events by Category")
@@ -199,7 +195,6 @@ def render_dashboard_page(user: dict) -> None:
 
     st.markdown("---")
 
-    # Featured Upcoming Events Strip + Timeline / Notifications
     left_col, right_col = st.columns([3, 2])
     with left_col:
         st.markdown("### 🔥 Featured Upcoming Events")
@@ -211,7 +206,7 @@ def render_dashboard_page(user: dict) -> None:
                 img_uri = image_to_data_uri(resolve_event_image(ev.title, ev.category))
                 rem = max(0, ev.capacity - ev.registered_count)
                 with preview_cols[idx % 2]:
-                    st.markdown(
+                    render_html(
                         f"""
                         <div class="cc-event-card">
                             <div class="cc-event-img-wrap">
@@ -228,8 +223,7 @@ def render_dashboard_page(user: dict) -> None:
                                 <div class="cc-muted" style="margin-top:0.25rem;">📍 {esc(ev.location)} • {rem} seats left</div>
                             </div>
                         </div>
-                        """,
-                        unsafe_allow_html=True,
+                        """
                     )
                     if st.button("Open Event Details", key=f"dash_ev_{ev.id}", use_container_width=True):
                         navigate_to("🎪 Campus Events", selected_event_id=ev.id)
@@ -238,7 +232,7 @@ def render_dashboard_page(user: dict) -> None:
         st.markdown("### 🔔 Recent Alerts & Activity Timeline")
         if unread_notifs:
             for n in unread_notifs[:3]:
-                st.markdown(
+                render_html(
                     f"""
                     <div class="cc-card" style="padding:0.9rem;">
                         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -247,19 +241,18 @@ def render_dashboard_page(user: dict) -> None:
                         </div>
                         <div class="cc-muted" style="margin-top:0.35rem;">{esc(n.message)}</div>
                     </div>
-                    """,
-                    unsafe_allow_html=True,
+                    """
                 )
         else:
             st.info("You're caught up — no unread notifications.")
 
         timeline_items = []
         for r in active_regs[:3]:
-            timeline_items.append(f"🎟️ **{r['event_title']}** — `{r['status'].upper()}` ({r['event_date']})")
+            timeline_items.append(f"🎟️ **{esc(r['event_title'])}** — `{r['status'].upper()}` ({r['event_date']})")
         for b in bookings[:2]:
             timeline_items.append(f"🏢 **Facility Booking #{b.id}** — `{b.status.upper()}` ({b.date} {b.start_time})")
         for t in tickets[:2]:
-            timeline_items.append(f"🎫 **{t.ticket_number}** ({t.title}) — `{t.status.upper()}`")
+            timeline_items.append(f"🎫 **{esc(t.ticket_number)}** ({esc(t.title)}) — `{t.status.upper()}`")
 
         st.markdown("#### 🕒 Recent Activity")
         if timeline_items:
@@ -297,7 +290,6 @@ def render_events_page(user: dict) -> None:
     st.markdown("## 🎪 Campus Events & Interactive Gallery")
     st.caption("Explore visual event covers, switch between Featured Spotlight and Gallery Grid, reserve seats, or view QR passes.")
 
-    # Featured Carousel Spotlight
     if events:
         if "spotlight_idx" not in st.session_state:
             st.session_state.spotlight_idx = 0
@@ -312,7 +304,7 @@ def render_events_page(user: dict) -> None:
         st.markdown("### ✨ Featured Spotlight")
         sp_img, sp_info = st.columns([3, 2])
         with sp_img:
-            st.markdown(
+            render_html(
                 f"""
                 <div class="cc-event-card" style="margin-bottom:0;">
                     <div class="cc-event-img-wrap">
@@ -326,12 +318,11 @@ def render_events_page(user: dict) -> None:
                         </div>
                     </div>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
         with sp_info:
             pct = min(100, int((feat.registered_count / max(1, feat.capacity)) * 100))
-            st.markdown(
+            render_html(
                 f"""
                 <div class="cc-card" style="height:100%;">
                     {_status_badge(feat_reg, feat_full, feat_left)}
@@ -345,8 +336,7 @@ def render_events_page(user: dict) -> None:
                     <div class="cc-progress-track"><div class="cc-progress-fill" style="width:{pct}%;"></div></div>
                     <div class="cc-muted">{feat.registered_count} / {feat.capacity} seats filled</div>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
             c_prev, c_det, c_next = st.columns([1, 2, 1])
             with c_prev:
@@ -364,7 +354,6 @@ def render_events_page(user: dict) -> None:
 
     st.markdown("---")
 
-    # Search, Category, Sort, Layout Controls
     fc1, fc2, fc3, fc4 = st.columns([2.2, 1.2, 1.3, 1.1])
     with fc1:
         q = st.text_input("🔍 Search events", placeholder="AI, Hackathon, Design, Cultural, Auditorium...")
@@ -411,8 +400,12 @@ def render_events_page(user: dict) -> None:
         pct = min(100, int((ev.registered_count / max(1, ev.capacity)) * 100))
 
         with cols[idx % cols_count]:
-            desc_snippet = "" if view_mode == "Gallery" else f"<p class='cc-muted' style='margin:0.45rem 0;'>{esc((ev.description or '')[:115])}...</p>"
-            st.markdown(
+            desc_snippet = (
+                ""
+                if view_mode == "Gallery"
+                else f"<p class='cc-muted' style='margin:0.45rem 0;'>{esc((ev.description or '')[:115])}...</p>"
+            )
+            render_html(
                 f"""
                 <div class="cc-event-card">
                     <div class="cc-event-img-wrap">
@@ -438,8 +431,7 @@ def render_events_page(user: dict) -> None:
                         <div class="cc-muted">{seats_left} of {ev.capacity} seats remaining</div>
                     </div>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
             b1, b2 = st.columns(2)
             with b1:
@@ -486,7 +478,7 @@ def _render_event_detail_view(user: dict, ev: Event, reg: dict | None, organizer
     is_full = ev.registered_count >= ev.capacity
     pct = min(100, int((ev.registered_count / max(1, ev.capacity)) * 100))
 
-    st.markdown(
+    render_html(
         f"""
         <div class="cc-event-card">
             <div class="cc-event-img-wrap" style="max-height:380px;">
@@ -505,14 +497,13 @@ def _render_event_detail_view(user: dict, ev: Event, reg: dict | None, organizer
                 </div>
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
     col_main, col_side = st.columns([2, 1])
     with col_main:
         st.markdown("### 📖 Event Overview")
-        st.markdown(
+        render_html(
             f"""
             <div class="cc-card">
                 <p style="font-size:1rem;line-height:1.65;color:#E2E8F0;margin:0;">{esc(ev.description or 'Campus event showcase.')}</p>
@@ -524,11 +515,9 @@ def _render_event_detail_view(user: dict, ev: Event, reg: dict | None, organizer
                 </div>
                 <div class="cc-progress-track" style="margin-top:1rem;"><div class="cc-progress-fill" style="width:{pct}%;"></div></div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
-        # Interactive Preview Gallery Strip
         st.markdown("#### 🖼️ Event & Campus Visual Gallery")
         gallery_titles = [ev.title, "Campus Hackathon 24H", "Design Systems & Modern UI/UX Masterclass"]
         g_cols = st.columns(3)
@@ -580,7 +569,7 @@ def _render_event_detail_view(user: dict, ev: Event, reg: dict | None, organizer
                             return False, str(exc), None
                 ok, st_res, pos = run_async(_reg_det())
                 if ok:
-                    st.success(f"Confirmed! QR Pass activated." if st_res == "confirmed" else f"Waitlisted at #{pos}!")
+                    st.success("Confirmed! QR Pass activated." if st_res == "confirmed" else f"Waitlisted at #{pos}!")
                     st.rerun()
                 else:
                     st.error(st_res)
@@ -605,7 +594,7 @@ def render_passes_page(user: dict) -> None:
         with st.container():
             c_left, c_right = st.columns([2.3, 1])
             with c_left:
-                st.markdown(
+                render_html(
                     f"""
                     <div class="cc-ticket">
                         {badge_html(reg['status'].upper() + wl_txt, tone)}
@@ -613,8 +602,7 @@ def render_passes_page(user: dict) -> None:
                         <div class="cc-muted">📅 {esc(reg['event_date'])} • ⏰ {esc(reg['event_time'])} • 📍 {esc(reg['event_location'])}</div>
                         <div class="cc-muted" style="margin-top:0.55rem;">Pass Token: <code>{esc(reg['qr_code'])}</code></div>
                     </div>
-                    """,
-                    unsafe_allow_html=True,
+                    """
                 )
                 b1, b2 = st.columns(2)
                 with b1:

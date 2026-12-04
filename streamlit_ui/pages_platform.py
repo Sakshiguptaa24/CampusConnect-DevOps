@@ -22,7 +22,9 @@ from streamlit_ui.db_core import (
     export_attendees_csv,
     export_registrations_csv,
     get_password_hash,
+    login_session,
     navigate_to,
+    normalize_hhmm,
     registration_service,
     resolve_event_image,
     run_async,
@@ -30,10 +32,10 @@ from streamlit_ui.db_core import (
     verify_password,
 )
 from streamlit_ui.theme import (
-    PALETTE,
     badge_html,
     esc,
     image_to_data_uri,
+    render_html,
     render_kpi_card,
     style_plotly_dark,
 )
@@ -60,7 +62,7 @@ def _link_to_module(link: str | None) -> str:
 
 
 # =====================================================================
-# MODULE 12: NOTIFICATION CENTER
+# MODULE 14: NOTIFICATION CENTER
 # =====================================================================
 def render_notifications_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -115,7 +117,7 @@ def render_notifications_page(user: dict) -> None:
 
     for n in shown:
         tone = "emerald" if n.is_read else "violet"
-        st.markdown(
+        render_html(
             f"""
             <div class="cc-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -128,8 +130,7 @@ def render_notifications_page(user: dict) -> None:
                 <h4 style="margin:0.55rem 0 0.25rem 0;">{esc(n.title)}</h4>
                 <p class="cc-muted" style="margin:0;">{esc(n.message)}</p>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
         b1, b2 = st.columns(2)
         with b1:
@@ -141,7 +142,17 @@ def render_notifications_page(user: dict) -> None:
                 if st.button("✓ Mark Read", key=f"notif_rd_{n.id}", use_container_width=True):
                     async def _mark_one(nid=n.id):
                         async with async_session_maker() as db:
-                            row = (await db.execute(select(Notification).where(Notification.id == nid, Notification.user_id == user["id"]))).scalar_one_or_none()
+                            row = (
+                                await db.execute(
+                                    select(Notification).where(
+                                        and_(
+                                            Notification.id == nid,
+                                            Notification.institution_id == tenant_id,
+                                            Notification.user_id == user["id"],
+                                        )
+                                    )
+                                )
+                            ).scalar_one_or_none()
                             if row:
                                 row.is_read = True
                                 await db.commit()
@@ -150,7 +161,7 @@ def render_notifications_page(user: dict) -> None:
 
 
 # =====================================================================
-# MODULE 13: UNIVERSAL SEARCH
+# MODULE 15: UNIVERSAL SEARCH
 # =====================================================================
 def render_search_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -159,8 +170,8 @@ def render_search_page(user: dict) -> None:
     st.caption("Cross-module tenant-isolated search across Events, Feed, Clubs, Resources, Facilities, Lost & Found, Study Groups, and Marketplace.")
 
     q = st.text_input("Search across your entire campus workspace...", placeholder="e.g. AI, Robotics, Algorithms, Auditorium, Calculator, Wi-Fi...")
-    if not q.strip():
-        st.info("Type any keyword above (minimum 2 characters) to search across all campus modules.")
+    if len(q.strip()) < 2:
+        st.info("Enter at least 2 characters above to search across all campus modules.")
         return
 
     term = q.strip()
@@ -268,7 +279,7 @@ def render_search_page(user: dict) -> None:
 
 
 # =====================================================================
-# MODULE 14: CAMPUS ASSISTANT (DETERMINISTIC DB-GROUNDED)
+# MODULE 16: CAMPUS ASSISTANT (DETERMINISTIC DB-GROUNDED)
 # =====================================================================
 def render_assistant_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -287,7 +298,6 @@ def render_assistant_page(user: dict) -> None:
             }
         ]
 
-    # Quick Prompt Chips
     quick_prompts = [
         "What events are coming up?",
         "Show my registered passes & tickets",
@@ -322,7 +332,7 @@ def render_assistant_page(user: dict) -> None:
 
 
 # =====================================================================
-# MODULE 15: ADMINISTRATION & INSTITUTION MANAGEMENT (ROLE-PROTECTED)
+# MODULE 17: ADMINISTRATION & INSTITUTION MANAGEMENT (ROLE-PROTECTED)
 # =====================================================================
 def render_admin_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -332,26 +342,21 @@ def render_admin_page(user: dict) -> None:
 
     if not is_inst_admin:
         st.error("403 Forbidden — Institution Administrator privileges required.")
-        st.markdown(
-            """
+        render_html(
+            f"""
             <div class="cc-card">
                 <div style="display:flex;gap:8px;margin-bottom:0.75rem;">
-                    {b1} {b2}
+                    {badge_html("Access Denied (403)", "rose")}
+                    {badge_html("RBAC Enforced", "cyan")}
                 </div>
                 <h3 style="margin:0;">Role-Protected Administration Console</h3>
                 <p class="cc-muted" style="margin-top:0.45rem;line-height:1.6;">
                     Public demo sessions run strictly with <b>Student</b> permissions to prevent unauthorized event deletion,
                     user deactivation, CSV exports, or cross-tenant tampering. No Super Admin or Administrator credentials are exposed publicly.
                 </p>
-                <div class="cc-muted">Your current role: <code>{role}</code> • Institution ID: <code>{tid}</code></div>
+                <div class="cc-muted">Your current role: <code>{esc(user.get("role", "student"))}</code> • Institution ID: <code>{tenant_id}</code></div>
             </div>
-            """.format(
-                b1=badge_html("Access Denied (403)", "rose"),
-                b2=badge_html("RBAC Enforced", "cyan"),
-                role=esc(user.get("role", "student")),
-                tid=tenant_id,
-            ),
-            unsafe_allow_html=True,
+            """
         )
         return
 
@@ -381,16 +386,21 @@ def render_admin_page(user: dict) -> None:
             st.plotly_chart(style_plotly_dark(fig), use_container_width=True)
 
     with t_evs:
-        with st.form("adm_new_event"):
+        with st.form("adm_new_event", clear_on_submit=True):
             ev_t = st.text_input("Title *")
             ev_d = st.text_input("Date (YYYY-MM-DD)", value="2026-12-20")
-            ev_tm = st.text_input("Time (HH:MM)", value="10:00")
+            ev_tm = st.text_input("Time (24h HH:MM)", value="10:00")
             ev_loc = st.text_input("Venue *")
             ev_cat = st.selectbox("Category", ["Technology", "Cultural", "Workshop", "Sports", "Seminar"])
             ev_cap = st.number_input("Capacity", min_value=1, max_value=5000, value=50)
             ev_desc = st.text_area("Description")
             if st.form_submit_button("Publish Event", type="primary"):
-                if ev_t.strip() and ev_loc.strip():
+                norm_tm = normalize_hhmm(ev_tm)
+                if not ev_t.strip() or not ev_loc.strip():
+                    st.error("Title and Venue are required.")
+                elif not norm_tm:
+                    st.error("Event time must be valid 24h HH:MM format.")
+                else:
                     async def _mk_ev():
                         async with async_session_maker() as db:
                             await event_service.create_event(
@@ -398,7 +408,7 @@ def render_admin_page(user: dict) -> None:
                                 title=ev_t.strip(),
                                 description=ev_desc.strip(),
                                 date=ev_d.strip(),
-                                time=ev_tm.strip(),
+                                time=norm_tm,
                                 end_time=None,
                                 location=ev_loc.strip(),
                                 category=ev_cat,
@@ -410,6 +420,8 @@ def render_admin_page(user: dict) -> None:
                     run_async(_mk_ev())
                     st.success("Event published!")
                     st.rerun()
+
+        confirm_archive = st.checkbox("Confirm destructive event archival / user status actions", key="adm_confirm_destructive")
 
         async def _adm_evs():
             async with async_session_maker() as db:
@@ -423,19 +435,30 @@ def render_admin_page(user: dict) -> None:
             with c2:
                 async def _get_csv(eid=ev.id):
                     async with async_session_maker() as db:
+                        ev_row = (
+                            await db.execute(select(Event).where(and_(Event.id == eid, Event.institution_id == tenant_id)))
+                        ).scalar_one_or_none()
+                        if not ev_row:
+                            return ""
                         parts = await registration_service.get_event_participants(db, eid)
-                        return export_registrations_csv(parts), export_attendees_csv([p for p in parts if p["status"] == "attended"])
-                reg_csv, _ = run_async(_get_csv())
+                        return export_registrations_csv(parts)
+                reg_csv = run_async(_get_csv())
                 st.download_button("CSV Export", data=reg_csv, file_name=f"event_{ev.id}.csv", key=f"adm_csv_{ev.id}")
             with c3:
-                if st.button("Archive", key=f"adm_del_{ev.id}"):
+                if st.button("Archive", key=f"adm_del_{ev.id}", disabled=not confirm_archive):
                     async def _del_ev(eid=ev.id):
                         async with async_session_maker() as db:
-                            await event_service.delete_event(db, eid)
+                            ev_row = (
+                                await db.execute(select(Event).where(and_(Event.id == eid, Event.institution_id == tenant_id)))
+                            ).scalar_one_or_none()
+                            if ev_row and is_inst_admin:
+                                await event_service.delete_event(db, eid)
                     run_async(_del_ev())
                     st.rerun()
 
     with t_usr:
+        confirm_user_mod = st.checkbox("Confirm user activation / deactivation changes", key="adm_confirm_user_mod")
+
         async def _load_users():
             async with async_session_maker() as db:
                 return (await db.execute(select(User).where(User.institution_id == tenant_id))).scalars().all()
@@ -444,11 +467,13 @@ def render_admin_page(user: dict) -> None:
             with uc1:
                 st.markdown(f"**{esc(u_obj.full_name)}** (`{u_obj.email}`) • Role: `{u_obj.role}` • Active: `{u_obj.is_active}`")
             with uc2:
-                if u_obj.id != user["id"] and st.button("Toggle Active", key=f"adm_tog_{u_obj.id}"):
+                if u_obj.id != user["id"] and st.button("Toggle Active", key=f"adm_tog_{u_obj.id}", disabled=not confirm_user_mod):
                     async def _tog_u(uid=u_obj.id):
                         async with async_session_maker() as db:
-                            row = (await db.execute(select(User).where(User.id == uid, User.institution_id == tenant_id))).scalar_one_or_none()
-                            if row:
+                            row = (
+                                await db.execute(select(User).where(and_(User.id == uid, User.institution_id == tenant_id)))
+                            ).scalar_one_or_none()
+                            if row and is_inst_admin and row.role != "super_admin":
                                 row.is_active = not row.is_active
                                 await db.commit()
                     run_async(_tog_u())
@@ -470,8 +495,10 @@ def render_admin_page(user: dict) -> None:
                 if st.button("Toggle", key=f"adm_fac_{f.id}"):
                     async def _tog_f(fid=f.id):
                         async with async_session_maker() as db:
-                            row = (await db.execute(select(Facility).where(Facility.id == fid))).scalar_one_or_none()
-                            if row:
+                            row = (
+                                await db.execute(select(Facility).where(and_(Facility.id == fid, Facility.institution_id == tenant_id)))
+                            ).scalar_one_or_none()
+                            if row and is_inst_admin:
                                 row.is_available = not row.is_available
                                 await db.commit()
                     run_async(_tog_f())
@@ -500,7 +527,7 @@ def render_admin_page(user: dict) -> None:
 # AUTHENTICATION & SHOWCASE LANDING (SAFE STUDENT DEMO ONLY)
 # =====================================================================
 def render_auth_page() -> None:
-    st.markdown(
+    render_html(
         f"""
         <div class="cc-hero">
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:0.85rem;">
@@ -515,11 +542,9 @@ def render_auth_page() -> None:
                 Marketplace, Polls, Real-Time Notifications, Universal Search, and Context-Aware Campus Assistant.
             </p>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
-    # Safe Student Demo Buttons Only (zero public admin/super-admin buttons)
     st.markdown("### ⚡ Instant Student Demo Access (Safe Multi-Tenant Preview)")
     d1, d2 = st.columns(2)
     with d1:
@@ -531,18 +556,18 @@ def render_auth_page() -> None:
                     return u, inst
             u_obj, inst_obj = run_async(_login_apex())
             if u_obj:
-                st.session_state.authenticated = True
-                st.session_state.user = {
-                    "id": u_obj.id,
-                    "institution_id": u_obj.institution_id or 1,
-                    "institution_name": inst_obj.name if inst_obj else "Apex Institute",
-                    "email": u_obj.email,
-                    "full_name": u_obj.full_name,
-                    "role": "student",
-                    "is_admin": False,
-                    "department": u_obj.department,
-                }
-                st.session_state.role = "student"
+                login_session(
+                    {
+                        "id": u_obj.id,
+                        "institution_id": u_obj.institution_id or 1,
+                        "institution_name": inst_obj.name if inst_obj else "Apex Institute",
+                        "email": u_obj.email,
+                        "full_name": u_obj.full_name,
+                        "role": "student",
+                        "is_admin": False,
+                        "department": u_obj.department,
+                    }
+                )
                 st.rerun()
 
     with d2:
@@ -554,18 +579,18 @@ def render_auth_page() -> None:
                     return u, inst
             u_obj, inst_obj = run_async(_login_metro())
             if u_obj:
-                st.session_state.authenticated = True
-                st.session_state.user = {
-                    "id": u_obj.id,
-                    "institution_id": u_obj.institution_id or 2,
-                    "institution_name": inst_obj.name if inst_obj else "Metro State University",
-                    "email": u_obj.email,
-                    "full_name": u_obj.full_name,
-                    "role": "student",
-                    "is_admin": False,
-                    "department": u_obj.department,
-                }
-                st.session_state.role = "student"
+                login_session(
+                    {
+                        "id": u_obj.id,
+                        "institution_id": u_obj.institution_id or 2,
+                        "institution_name": inst_obj.name if inst_obj else "Metro State University",
+                        "email": u_obj.email,
+                        "full_name": u_obj.full_name,
+                        "role": "student",
+                        "is_admin": False,
+                        "department": u_obj.department,
+                    }
+                )
                 st.rerun()
 
     st.caption(
@@ -586,7 +611,9 @@ def render_auth_page() -> None:
                         async with async_session_maker() as db:
                             u = (await db.execute(select(User).where(User.email == em.strip()))).scalar_one_or_none()
                             if u and u.is_active and verify_password(pw, u.hashed_password):
-                                inst = (await db.execute(select(Institution).where(Institution.id == (u.institution_id or 1)))).scalar_one_or_none()
+                                inst = (
+                                    await db.execute(select(Institution).where(Institution.id == (u.institution_id or 1)))
+                                ).scalar_one_or_none()
                                 return {
                                     "id": u.id,
                                     "institution_id": u.institution_id or 1,
@@ -600,9 +627,7 @@ def render_auth_page() -> None:
                             return None
                     matched = run_async(_verify_user())
                     if matched:
-                        st.session_state.authenticated = True
-                        st.session_state.user = matched
-                        st.session_state.role = "admin" if matched["is_admin"] else "student"
+                        login_session(matched)
                         st.rerun()
                     else:
                         st.error("Invalid credentials or inactive account.")
@@ -647,26 +672,26 @@ def render_auth_page() -> None:
                             }
                     ok, res = run_async(_signup())
                     if ok:
-                        st.session_state.authenticated = True
-                        st.session_state.user = res
-                        st.session_state.role = "student"
+                        login_session(res)
                         st.rerun()
                     else:
                         st.error(res)
 
     st.markdown("---")
     st.markdown("### ✨ Visual Event Showcase Preview")
+
     async def _preview_evs():
         async with async_session_maker() as db:
             evs, _ = await event_service.get_events(db, page_size=4, institution_id=1)
             return evs
+
     previews = run_async(_preview_evs())
     if previews:
         pcols = st.columns(4)
         for idx, ev in enumerate(previews):
             uri = image_to_data_uri(resolve_event_image(ev.title, ev.category))
             with pcols[idx % 4]:
-                st.markdown(
+                render_html(
                     f"""
                     <div class="cc-event-card">
                         <div class="cc-event-img-wrap">
@@ -677,6 +702,5 @@ def render_auth_page() -> None:
                             </div>
                         </div>
                     </div>
-                    """,
-                    unsafe_allow_html=True,
+                    """
                 )

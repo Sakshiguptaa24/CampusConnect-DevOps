@@ -402,7 +402,14 @@ def inject_dark_theme() -> None:
 
 
 def esc(val) -> str:
-    return escape(str(val or ""))
+    return escape(str(val or "")).replace("$", "&#36;")
+
+
+def render_html(raw_html: str) -> None:
+    """Render HTML cleanly without leading 4-space indentation or blank lines that trigger Markdown code blocks."""
+    cleaned = "\n".join(line.strip() for line in raw_html.splitlines() if line.strip())
+    if cleaned:
+        st.markdown(cleaned, unsafe_allow_html=True)
 
 
 def badge_html(text: str, tone: str = "violet") -> str:
@@ -418,15 +425,14 @@ def badge_html(text: str, tone: str = "violet") -> str:
 
 def render_kpi_card(label: str, value, subtext: str = "") -> None:
     sub_html = f'<div class="cc-muted" style="margin-top:0.25rem;">{esc(subtext)}</div>' if subtext else ""
-    st.markdown(
+    render_html(
         f"""
         <div class="cc-kpi">
             <div class="cc-kpi-val">{esc(value)}</div>
             <div class="cc-kpi-lbl">{esc(label)}</div>
             {sub_html}
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 

@@ -62,6 +62,8 @@ async def create_marketplace_item(
     db: AsyncSession = Depends(get_db),
 ):
     """Post an item to the student marketplace (strictly ₹0 platform fee / direct peer-to-peer)."""
+    if data.price < 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Price cannot be negative")
     listing = MarketplaceListing(
         institution_id=tenant_id,
         seller_id=current_user.id,
@@ -106,6 +108,8 @@ async def update_item_status(
     is_admin = getattr(current_user, "role", "") in ["super_admin", "institution_admin"]
     if listing.seller_id != current_user.id and not is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to edit this listing")
+    if data.status not in ("available", "reserved", "sold"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid marketplace status")
 
     listing.status = data.status
     await db.commit()

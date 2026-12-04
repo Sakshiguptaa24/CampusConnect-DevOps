@@ -15,6 +15,7 @@ from streamlit_ui.db_core import (
     LostFoundClaim,
     LostFoundItem,
     MarketplaceListing,
+    Notification,
     PollOption,
     PollVote,
     TicketMessage,
@@ -22,9 +23,10 @@ from streamlit_ui.db_core import (
     _facility_lock,
     async_session_maker,
     create_notification,
+    normalize_hhmm,
     run_async,
 )
-from streamlit_ui.theme import PALETTE, badge_html, esc, style_plotly_dark
+from streamlit_ui.theme import PALETTE, badge_html, esc, render_html, style_plotly_dark
 
 
 def _mask_email(email: str) -> str:
@@ -35,7 +37,7 @@ def _mask_email(email: str) -> str:
 
 
 # =====================================================================
-# MODULE 5: FACILITIES & LABS BOOKING
+# MODULE 7: FACILITIES & LABS BOOKING
 # =====================================================================
 def render_facilities_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -70,7 +72,7 @@ def render_facilities_page(user: dict) -> None:
         else:
             for fac in facs:
                 fac_bookings = [b for b in active_bks if b.facility_id == fac.id]
-                st.markdown(
+                render_html(
                     f"""
                     <div class="cc-card">
                         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -80,15 +82,14 @@ def render_facilities_page(user: dict) -> None:
                         <h3 style="margin:0.65rem 0 0.25rem 0;">{esc(fac.name)}</h3>
                         <div class="cc-muted">📍 {esc(fac.location)} • {len(fac_bookings)} upcoming active slot(s)</div>
                     </div>
-                    """,
-                    unsafe_allow_html=True,
+                    """
                 )
 
                 with st.expander(f"📅 Reserve {fac.name} / Inspect Availability", expanded=False):
                     if fac_bookings:
                         st.markdown("**Currently Reserved Slots:**")
                         for b in sorted(fac_bookings, key=lambda x: (x.date, x.start_time)):
-                            st.caption(f"• `{b.date}` `{b.start_time} - {b.end_time}` ({b.purpose}) — `{b.status.upper()}`")
+                            st.caption(f"• `{b.date}` `{b.start_time} - {b.end_time}` ({esc(b.purpose)}) — `{b.status.upper()}`")
                     else:
                         st.caption("All slots currently open!")
 
@@ -97,28 +98,40 @@ def render_facilities_page(user: dict) -> None:
                         with bc1:
                             b_date = st.date_input("Date", min_value=datetime.now().date(), key=f"fdate_{fac.id}")
                         with bc2:
-                            b_start = st.text_input("Start (HH:MM)", value="14:00", key=f"fstart_{fac.id}")
+                            b_start = st.text_input("Start (24h HH:MM)", value="14:00", key=f"fstart_{fac.id}")
                         with bc3:
-                            b_end = st.text_input("End (HH:MM)", value="16:00", key=f"fend_{fac.id}")
+                            b_end = st.text_input("End (24h HH:MM)", value="16:00", key=f"fend_{fac.id}")
                         b_purpose = st.text_input("Purpose *", placeholder="e.g. Robotics Team Sprint Review", key=f"fpurp_{fac.id}")
 
                         if st.form_submit_button("Reserve Time Slot", type="primary"):
-                            s_str = b_start.strip()
-                            e_str = b_end.strip()
+                            norm_start = normalize_hhmm(b_start)
+                            norm_end = normalize_hhmm(b_end)
                             d_str = str(b_date)
                             if not b_purpose.strip():
                                 st.error("Please provide a booking purpose.")
-                            elif s_str >= e_str:
-                                st.error("End time must be after start time (24h HH:MM).")
+                            elif not norm_start or not norm_end:
+                                st.error("Start and End times must be valid 24-hour HH:MM values (e.g. 09:00, 14:30).")
+                            elif norm_start >= norm_end:
+                                st.error("End time must be strictly after start time.")
                             else:
-                                async def _book_slot(fid=fac.id, fname=fac.name):
+                                async def _book_slot(fid=fac.id):
                                     async with _facility_lock:
                                         async with async_session_maker() as db:
+                                            f_row = (
+                                                await db.execute(
+                                                    select(Facility).where(
+                                                        and_(Facility.id == fid, Facility.institution_id == tenant_id, Facility.is_available == True)
+                                                    )
+                                                )
+                                            ).scalar_one_or_none()
+                                            if not f_row:
+                                                return False, "Facility is unavailable or outside your institution."
                                             existing = (
                                                 await db.execute(
                                                     select(FacilityBooking).where(
                                                         and_(
                                                             FacilityBooking.facility_id == fid,
+                                                            FacilityBooking.institution_id == tenant_id,
                                                             FacilityBooking.date == d_str,
                                                             FacilityBooking.status.in_(["confirmed", "pending"]),
                                                         )
@@ -126,7 +139,7 @@ def render_facilities_page(user: dict) -> None:
                                                 )
                                             ).scalars().all()
                                             for ex in existing:
-                                                if s_str < ex.end_time and e_str > ex.start_time:
+                                                if norm_start < ex.end_time and norm_end > ex.start_time:
                                                     return False, f"Time slot conflicts with an existing booking ({ex.start_time}-{ex.end_time})."
                                             db.add(
                                                 FacilityBooking(
@@ -134,8 +147,8 @@ def render_facilities_page(user: dict) -> None:
                                                     institution_id=tenant_id,
                                                     user_id=user["id"],
                                                     date=d_str,
-                                                    start_time=s_str,
-                                                    end_time=e_str,
+                                                    start_time=norm_start,
+                                                    end_time=norm_end,
                                                     purpose=b_purpose.strip(),
                                                     status="confirmed",
                                                 )
@@ -144,13 +157,13 @@ def render_facilities_page(user: dict) -> None:
                                                 db,
                                                 institution_id=tenant_id,
                                                 user_id=user["id"],
-                                                title=f"Booking Confirmed: {fname}",
-                                                message=f"Reserved {fname} on {d_str} ({s_str}-{e_str}).",
+                                                title=f"Booking Confirmed: {f_row.name}",
+                                                message=f"Reserved {f_row.name} on {d_str} ({norm_start}-{norm_end}).",
                                                 notif_type="booking",
                                                 link="/facilities",
                                             )
                                             await db.commit()
-                                            return True, f"Booked {fname} on {d_str} ({s_str}-{e_str})!"
+                                            return True, f"Booked {f_row.name} on {d_str} ({norm_start}-{norm_end})!"
 
                                 ok, msg = run_async(_book_slot())
                                 if ok:
@@ -176,7 +189,7 @@ def render_facilities_page(user: dict) -> None:
             st.info("You have not booked any facilities yet.")
         for bk, fname in my_bks:
             tone = "emerald" if bk.status == "confirmed" else ("rose" if bk.status == "cancelled" else "amber")
-            st.markdown(
+            render_html(
                 f"""
                 <div class="cc-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -185,15 +198,24 @@ def render_facilities_page(user: dict) -> None:
                     </div>
                     <div class="cc-muted" style="margin-top:0.35rem;">📅 {esc(bk.date)} • ⏰ {esc(bk.start_time)} - {esc(bk.end_time)} • {esc(bk.purpose)}</div>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
             if bk.status in ("confirmed", "pending"):
                 if st.button("❌ Cancel Booking", key=f"can_bk_{bk.id}"):
                     async def _cancel_bk(bid=bk.id):
                         async with async_session_maker() as db:
-                            obj = (await db.execute(select(FacilityBooking).where(FacilityBooking.id == bid, FacilityBooking.user_id == user["id"]))).scalar_one_or_none()
-                            if obj:
+                            obj = (
+                                await db.execute(
+                                    select(FacilityBooking).where(
+                                        and_(
+                                            FacilityBooking.id == bid,
+                                            FacilityBooking.institution_id == tenant_id,
+                                            FacilityBooking.user_id == user["id"],
+                                        )
+                                    )
+                                )
+                            ).scalar_one_or_none()
+                            if obj and obj.status in ("confirmed", "pending"):
                                 obj.status = "cancelled"
                                 await db.commit()
                     run_async(_cancel_bk())
@@ -201,7 +223,7 @@ def render_facilities_page(user: dict) -> None:
 
 
 # =====================================================================
-# MODULE 6: CAMPUS HELPDESK
+# MODULE 8: CAMPUS HELPDESK
 # =====================================================================
 def render_helpdesk_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -286,7 +308,7 @@ def render_helpdesk_page(user: dict) -> None:
     for t in tickets:
         st_tone = {"open": "amber", "in_progress": "cyan", "resolved": "emerald", "closed": "violet"}.get(t.status, "violet")
         pri_tone = {"urgent": "rose", "high": "amber", "medium": "cyan", "low": "violet"}.get(t.priority, "violet")
-        st.markdown(
+        render_html(
             f"""
             <div class="cc-card">
                 <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -300,29 +322,38 @@ def render_helpdesk_page(user: dict) -> None:
                 <h4 style="margin:0.6rem 0 0.25rem 0;">{esc(t.title)}</h4>
                 <p class="cc-muted" style="margin:0;">{esc(t.description)}</p>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
         t_msgs = msgs_map.get(t.id, [])
         with st.expander(f"💬 Ticket Thread ({len(t_msgs)} messages) & Status Actions", expanded=False):
             for m_obj, s_name in t_msgs:
                 st.markdown(f"**{esc(s_name)}** `{m_obj.created_at.strftime('%Y-%m-%d %H:%M')}`: {esc(m_obj.message)}")
-            with st.form(f"reply_tkt_{t.id}", clear_on_submit=True):
-                reply_txt = st.text_input("Add a reply", key=f"tkt_rep_in_{t.id}")
-                rc1, rc2 = st.columns([2, 1])
-                with rc1:
+            if t.status == "closed":
+                st.caption("Ticket is closed.")
+            else:
+                with st.form(f"reply_tkt_{t.id}", clear_on_submit=True):
+                    reply_txt = st.text_input("Add a reply", key=f"tkt_rep_in_{t.id}")
                     sent = st.form_submit_button("Send Reply", type="primary")
-                if sent and reply_txt.strip():
-                    async def _send_reply(tid=t.id, txt=reply_txt.strip()):
-                        async with async_session_maker() as db:
-                            db.add(TicketMessage(ticket_id=tid, sender_id=user["id"], message=txt))
-                            t_row = (await db.execute(select(HelpdeskTicket).where(HelpdeskTicket.id == tid))).scalar_one_or_none()
-                            if t_row:
-                                t_row.updated_at = datetime.now(timezone.utc)
-                            await db.commit()
-                    run_async(_send_reply())
-                    st.rerun()
+                    if sent:
+                        if not reply_txt.strip():
+                            st.warning("Reply message cannot be empty.")
+                        else:
+                            async def _send_reply(tid=t.id, txt=reply_txt.strip()):
+                                async with async_session_maker() as db:
+                                    t_row = (
+                                        await db.execute(
+                                            select(HelpdeskTicket).where(
+                                                and_(HelpdeskTicket.id == tid, HelpdeskTicket.institution_id == tenant_id)
+                                            )
+                                        )
+                                    ).scalar_one_or_none()
+                                    if t_row and t_row.status != "closed" and (t_row.user_id == user["id"] or is_admin):
+                                        db.add(TicketMessage(ticket_id=tid, sender_id=user["id"], message=txt))
+                                        t_row.updated_at = datetime.now(timezone.utc)
+                                        await db.commit()
+                            run_async(_send_reply())
+                            st.rerun()
 
             if is_admin:
                 new_st = st.selectbox(
@@ -333,8 +364,14 @@ def render_helpdesk_page(user: dict) -> None:
                 )
                 if st.button("Update Status", key=f"btn_adm_st_{t.id}"):
                     async def _upd_st(tid=t.id, ns=new_st):
+                        if not is_admin:
+                            return
                         async with async_session_maker() as db:
-                            row = (await db.execute(select(HelpdeskTicket).where(HelpdeskTicket.id == tid))).scalar_one_or_none()
+                            row = (
+                                await db.execute(
+                                    select(HelpdeskTicket).where(and_(HelpdeskTicket.id == tid, HelpdeskTicket.institution_id == tenant_id))
+                                )
+                            ).scalar_one_or_none()
                             if row:
                                 row.status = ns
                                 if ns in ("resolved", "closed"):
@@ -355,7 +392,17 @@ def render_helpdesk_page(user: dict) -> None:
                 if st.button("✅ Mark Issue Resolved / Close", key=f"close_tkt_{t.id}"):
                     async def _close_own(tid=t.id):
                         async with async_session_maker() as db:
-                            row = (await db.execute(select(HelpdeskTicket).where(HelpdeskTicket.id == tid, HelpdeskTicket.user_id == user["id"]))).scalar_one_or_none()
+                            row = (
+                                await db.execute(
+                                    select(HelpdeskTicket).where(
+                                        and_(
+                                            HelpdeskTicket.id == tid,
+                                            HelpdeskTicket.institution_id == tenant_id,
+                                            HelpdeskTicket.user_id == user["id"],
+                                        )
+                                    )
+                                )
+                            ).scalar_one_or_none()
                             if row:
                                 row.status = "closed"
                                 row.resolved_at = datetime.now(timezone.utc)
@@ -365,7 +412,7 @@ def render_helpdesk_page(user: dict) -> None:
 
 
 # =====================================================================
-# MODULE 7: LOST & FOUND
+# MODULE 9: LOST & FOUND
 # =====================================================================
 def render_lost_found_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -456,7 +503,7 @@ def render_lost_found_page(user: dict) -> None:
     for it in items:
         t_tone = "rose" if it.type == "lost" else "emerald"
         s_tone = {"open": "cyan", "claimed": "amber", "resolved": "emerald"}.get(it.status, "violet")
-        st.markdown(
+        render_html(
             f"""
             <div class="cc-card">
                 <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -471,46 +518,76 @@ def render_lost_found_page(user: dict) -> None:
                 <p class="cc-muted" style="margin:0;">{esc(it.description)}</p>
                 <div class="cc-muted" style="margin-top:0.45rem;">Privacy Contact: <code>{esc(it.contact_masked or '***')}</code></div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
         it_claims = claims_map.get(it.id, [])
+        already_claimed_by_me = any(cl_obj.claimant_id == user["id"] for cl_obj, _ in it_claims)
         if it.status != "resolved":
             with st.expander(f"🤝 Ownership Claims ({len(it_claims)}) & Resolution", expanded=False):
                 for cl_obj, cl_name in it_claims:
                     st.markdown(f"- **{esc(cl_name)}** (`{cl_obj.status.upper()}`): {esc(cl_obj.verification_details)}")
                 if it.reporter_id != user["id"]:
-                    with st.form(f"claim_form_{it.id}", clear_on_submit=True):
-                        ver_txt = st.text_area("Verification proof (color, serial, contents, sticker, etc.)", key=f"cl_txt_{it.id}")
-                        if st.form_submit_button("Submit Ownership Claim", type="primary"):
-                            if not ver_txt.strip():
-                                st.error("Verification details are required.")
-                            else:
-                                async def _submit_claim(item_obj=it, details=ver_txt.strip()):
-                                    async with async_session_maker() as db:
-                                        db.add(LostFoundClaim(item_id=item_obj.id, claimant_id=user["id"], verification_details=details))
-                                        row = (await db.execute(select(LostFoundItem).where(LostFoundItem.id == item_obj.id))).scalar_one_or_none()
-                                        if row and row.status == "open":
-                                            row.status = "claimed"
-                                        await create_notification(
-                                            db,
-                                            institution_id=tenant_id,
-                                            user_id=item_obj.reporter_id,
-                                            title=f"Claim Received: {item_obj.title}",
-                                            message=f"{user['full_name']} submitted an ownership claim.",
-                                            link="/lost-found",
-                                        )
-                                        await db.commit()
-                                run_async(_submit_claim())
-                                st.success("Ownership claim submitted and reporter notified!")
-                                st.rerun()
+                    if already_claimed_by_me:
+                        st.info("You already submitted an ownership claim for this listing.")
+                    else:
+                        with st.form(f"claim_form_{it.id}", clear_on_submit=True):
+                            ver_txt = st.text_area("Verification proof (color, serial, contents, sticker, etc.)", key=f"cl_txt_{it.id}")
+                            if st.form_submit_button("Submit Ownership Claim", type="primary"):
+                                if not ver_txt.strip():
+                                    st.error("Verification details are required.")
+                                else:
+                                    async def _submit_claim(item_id=it.id, details=ver_txt.strip()):
+                                        async with async_session_maker() as db:
+                                            row = (
+                                                await db.execute(
+                                                    select(LostFoundItem).where(
+                                                        and_(LostFoundItem.id == item_id, LostFoundItem.institution_id == tenant_id)
+                                                    )
+                                                )
+                                            ).scalar_one_or_none()
+                                            if not row or row.status == "resolved":
+                                                return False, "Listing is unavailable or already resolved."
+                                            if row.reporter_id == user["id"]:
+                                                return False, "You cannot claim your own listing."
+                                            dup = (
+                                                await db.execute(
+                                                    select(LostFoundClaim).where(
+                                                        and_(LostFoundClaim.item_id == item_id, LostFoundClaim.claimant_id == user["id"])
+                                                    )
+                                                )
+                                            ).scalar_one_or_none()
+                                            if dup:
+                                                return False, "You already submitted a claim for this item."
+                                            db.add(LostFoundClaim(item_id=row.id, claimant_id=user["id"], verification_details=details))
+                                            if row.status == "open":
+                                                row.status = "claimed"
+                                            await create_notification(
+                                                db,
+                                                institution_id=tenant_id,
+                                                user_id=row.reporter_id,
+                                                title=f"Claim Received: {row.title}",
+                                                message=f"{user['full_name']} submitted an ownership claim.",
+                                                link="/lost-found",
+                                            )
+                                            await db.commit()
+                                            return True, "Ownership claim submitted and reporter notified!"
+                                    ok, msg = run_async(_submit_claim())
+                                    if ok:
+                                        st.success(msg)
+                                        st.rerun()
+                                    else:
+                                        st.error(msg)
                 if it.reporter_id == user["id"] or user.get("is_admin"):
                     if st.button("✅ Mark Item Resolved / Returned", key=f"res_lf_{it.id}"):
                         async def _res_lf(iid=it.id):
                             async with async_session_maker() as db:
-                                row = (await db.execute(select(LostFoundItem).where(LostFoundItem.id == iid))).scalar_one_or_none()
-                                if row:
+                                row = (
+                                    await db.execute(
+                                        select(LostFoundItem).where(and_(LostFoundItem.id == iid, LostFoundItem.institution_id == tenant_id))
+                                    )
+                                ).scalar_one_or_none()
+                                if row and (row.reporter_id == user["id"] or user.get("is_admin")):
                                     row.status = "resolved"
                                     await db.commit()
                         run_async(_res_lf())
@@ -518,7 +595,7 @@ def render_lost_found_page(user: dict) -> None:
 
 
 # =====================================================================
-# MODULE 9: ACADEMIC PLANNER
+# MODULE 11: ACADEMIC PLANNER
 # =====================================================================
 def render_planner_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -536,13 +613,19 @@ def render_planner_page(user: dict) -> None:
                 p_date = st.date_input("Date", value=datetime.now().date())
                 p_day = p_date.strftime("%A")
             with pc3:
-                p_start = st.text_input("Start (HH:MM)", value="09:00")
-                p_end = st.text_input("End (HH:MM)", value="10:30")
+                p_start = st.text_input("Start (24h HH:MM)", value="09:00")
+                p_end = st.text_input("End (24h HH:MM)", value="10:30")
             p_loc = st.text_input("Location / Room", placeholder="e.g. Lecture Hall C")
             p_notes = st.text_area("Notes / Syllabus")
             if st.form_submit_button("Add to Planner", type="primary"):
+                ns = normalize_hhmm(p_start)
+                ne = normalize_hhmm(p_end)
                 if not p_title.strip():
                     st.error("Title is required.")
+                elif not ns or not ne:
+                    st.error("Start and End times must be in valid 24-hour HH:MM format (e.g. 09:00).")
+                elif ns >= ne:
+                    st.error("End time must be after start time.")
                 else:
                     async def _add_sched():
                         async with async_session_maker() as db:
@@ -554,8 +637,8 @@ def render_planner_page(user: dict) -> None:
                                     type=p_type,
                                     day_of_week=p_day,
                                     date=str(p_date),
-                                    start_time=p_start.strip(),
-                                    end_time=p_end.strip(),
+                                    start_time=ns,
+                                    end_time=ne,
                                     location=p_loc.strip() or None,
                                     notes=p_notes.strip() or None,
                                     is_completed=False,
@@ -590,21 +673,22 @@ def render_planner_page(user: dict) -> None:
                 for it in items:
                     done = bool(getattr(it, "is_completed", False))
                     tone = "emerald" if done else {"exam": "rose", "assignment": "amber", "class": "cyan"}.get(it.type, "violet")
-                    st.markdown(
+                    notes_part = f" • {esc(it.notes)}" if it.notes else ""
+                    strike = "text-decoration:line-through;opacity:0.7;" if done else ""
+                    render_html(
                         f"""
                         <div class="cc-card">
-                            <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
                                 <div style="display:flex;gap:6px;">
                                     {badge_html(it.type.upper(), tone)}
                                     {badge_html("Completed" if done else "Pending", "emerald" if done else "amber")}
                                 </div>
                                 <span class="cc-muted">📅 {esc(it.date or it.day_of_week or '')} • ⏰ {esc(it.start_time)}-{esc(it.end_time)}</span>
                             </div>
-                            <h4 style="margin:0.55rem 0 0.2rem 0;{'text-decoration:line-through;opacity:0.7;' if done else ''}">{esc(it.title)}</h4>
-                            <div class="cc-muted">📍 {esc(it.location or 'Campus / Online')} {f'• {esc(it.notes)}' if it.notes else ''}</div>
+                            <h4 style="margin:0.55rem 0 0.2rem 0;{strike}">{esc(it.title)}</h4>
+                            <div class="cc-muted">📍 {esc(it.location or 'Campus / Online')}{notes_part}</div>
                         </div>
-                        """,
-                        unsafe_allow_html=True,
+                        """
                     )
                     b1, b2 = st.columns(2)
                     with b1:
@@ -612,7 +696,17 @@ def render_planner_page(user: dict) -> None:
                         if st.button(lbl, key=f"tog_pl_{it.id}", use_container_width=True):
                             async def _tog_pl(pid=it.id):
                                 async with async_session_maker() as db:
-                                    row = (await db.execute(select(AcademicSchedule).where(AcademicSchedule.id == pid, AcademicSchedule.user_id == user["id"]))).scalar_one_or_none()
+                                    row = (
+                                        await db.execute(
+                                            select(AcademicSchedule).where(
+                                                and_(
+                                                    AcademicSchedule.id == pid,
+                                                    AcademicSchedule.institution_id == tenant_id,
+                                                    AcademicSchedule.user_id == user["id"],
+                                                )
+                                            )
+                                        )
+                                    ).scalar_one_or_none()
                                     if row:
                                         row.is_completed = not bool(row.is_completed)
                                         await db.commit()
@@ -622,7 +716,17 @@ def render_planner_page(user: dict) -> None:
                         if st.button("🗑️ Delete", key=f"del_pl_{it.id}", use_container_width=True):
                             async def _del_pl(pid=it.id):
                                 async with async_session_maker() as db:
-                                    row = (await db.execute(select(AcademicSchedule).where(AcademicSchedule.id == pid, AcademicSchedule.user_id == user["id"]))).scalar_one_or_none()
+                                    row = (
+                                        await db.execute(
+                                            select(AcademicSchedule).where(
+                                                and_(
+                                                    AcademicSchedule.id == pid,
+                                                    AcademicSchedule.institution_id == tenant_id,
+                                                    AcademicSchedule.user_id == user["id"],
+                                                )
+                                            )
+                                        )
+                                    ).scalar_one_or_none()
                                     if row:
                                         await db.delete(row)
                                         await db.commit()
@@ -651,13 +755,13 @@ def render_planner_page(user: dict) -> None:
                         f"<div style='padding:8px;border-radius:8px;background:#090D16;border:1px solid #263247;margin-top:8px;'>"
                         f"<div style='font-weight:700;font-size:0.86rem;'>{'✅ ' if getattr(it, 'is_completed', False) else ''}{esc(it.title)}</div>"
                         f"<div class='cc-muted'>{esc(it.start_time)}-{esc(it.end_time)} • {esc(it.date or '')}</div></div>"
-                        for it in by_day[day_name]
+                        for it in sorted(by_day[day_name], key=lambda x: (x.date or "", x.start_time))
                     )
-                    st.markdown(f"<div class='cc-card'><strong>{esc(day_name)}</strong>{blocks}</div>", unsafe_allow_html=True)
+                    render_html(f"<div class='cc-card'><strong>{esc(day_name)}</strong>{blocks}</div>")
 
 
 # =====================================================================
-# MODULE 10: STUDENT MARKETPLACE
+# MODULE 12: STUDENT MARKETPLACE
 # =====================================================================
 def render_marketplace_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
@@ -678,6 +782,8 @@ def render_marketplace_page(user: dict) -> None:
             if st.form_submit_button("Publish Listing", type="primary"):
                 if not m_title.strip() or not m_desc.strip():
                     st.error("Title and description are required.")
+                elif m_price < 0:
+                    st.error("Price cannot be negative.")
                 else:
                     async def _create_mkt():
                         async with async_session_maker() as db:
@@ -708,8 +814,10 @@ def render_marketplace_page(user: dict) -> None:
 
     async def _load_mkt():
         async with async_session_maker() as db:
-            query = select(MarketplaceListing, User.full_name).join(User, MarketplaceListing.seller_id == User.id).where(
-                MarketplaceListing.institution_id == tenant_id
+            query = (
+                select(MarketplaceListing, User.full_name)
+                .join(User, MarketplaceListing.seller_id == User.id)
+                .where(MarketplaceListing.institution_id == tenant_id)
             )
             if cat_sel != "All":
                 query = query.where(MarketplaceListing.category == cat_sel)
@@ -733,7 +841,7 @@ def render_marketplace_page(user: dict) -> None:
     for idx, (item, seller_name) in enumerate(listings):
         s_tone = {"available": "emerald", "reserved": "amber", "sold": "rose"}.get(item.status, "violet")
         with cols[idx % 2]:
-            st.markdown(
+            render_html(
                 f"""
                 <div class="cc-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -741,14 +849,13 @@ def render_marketplace_page(user: dict) -> None:
                             {badge_html(item.category.replace('_', ' ').title(), "violet")}
                             {badge_html(item.status.upper(), s_tone)}
                         </div>
-                        <span style="font-size:1.25rem;font-weight:800;color:#22D3EE;">₹{item.price}</span>
+                        <span style="font-size:1.25rem;font-weight:800;color:#22D3EE;">&#8377;{item.price}</span>
                     </div>
                     <h4 style="margin:0.6rem 0 0.25rem 0;">{esc(item.title)}</h4>
                     <p class="cc-muted" style="margin:0;">{esc(item.description)}</p>
                     <div class="cc-muted" style="margin-top:0.5rem;">Condition: <b>{esc(item.condition.replace('_', ' ').title())}</b> • Seller: <b>{esc(seller_name)}</b></div>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
             if item.seller_id == user["id"] or user.get("is_admin"):
                 sc1, sc2 = st.columns([2, 1])
@@ -762,8 +869,14 @@ def render_marketplace_page(user: dict) -> None:
                     if st.button("Update Status", key=f"mkt_upd_{item.id}", use_container_width=True):
                         async def _upd_mkt(mid=item.id, ns=next_st):
                             async with async_session_maker() as db:
-                                obj = (await db.execute(select(MarketplaceListing).where(MarketplaceListing.id == mid))).scalar_one_or_none()
-                                if obj:
+                                obj = (
+                                    await db.execute(
+                                        select(MarketplaceListing).where(
+                                            and_(MarketplaceListing.id == mid, MarketplaceListing.institution_id == tenant_id)
+                                        )
+                                    )
+                                ).scalar_one_or_none()
+                                if obj and (obj.seller_id == user["id"] or user.get("is_admin")):
                                     obj.status = ns
                                     await db.commit()
                         run_async(_upd_mkt())
@@ -774,34 +887,69 @@ def render_marketplace_page(user: dict) -> None:
                     if st.button("🗑️ Delete", key=f"mkt_del_{item.id}", use_container_width=True):
                         async def _del_mkt(mid=item.id):
                             async with async_session_maker() as db:
-                                obj = (await db.execute(select(MarketplaceListing).where(MarketplaceListing.id == mid))).scalar_one_or_none()
-                                if obj:
+                                obj = (
+                                    await db.execute(
+                                        select(MarketplaceListing).where(
+                                            and_(MarketplaceListing.id == mid, MarketplaceListing.institution_id == tenant_id)
+                                        )
+                                    )
+                                ).scalar_one_or_none()
+                                if obj and (obj.seller_id == user["id"] or user.get("is_admin")):
                                     await db.delete(obj)
                                     await db.commit()
                         run_async(_del_mkt())
                         st.rerun()
             elif item.status == "available":
                 if st.button("✉️ Contact Seller (Send Inquiry)", key=f"mkt_msg_{item.id}", type="primary", use_container_width=True):
-                    async def _notify_seller(it_obj=item):
+                    async def _notify_seller(mid=item.id):
                         async with async_session_maker() as db:
+                            it_obj = (
+                                await db.execute(
+                                    select(MarketplaceListing).where(
+                                        and_(MarketplaceListing.id == mid, MarketplaceListing.institution_id == tenant_id)
+                                    )
+                                )
+                            ).scalar_one_or_none()
+                            if not it_obj or it_obj.status != "available" or it_obj.seller_id == user["id"]:
+                                return False, "Listing is no longer available."
+                            title_txt = f"Buyer Inquiry: {it_obj.title}"
+                            dup = (
+                                await db.execute(
+                                    select(Notification).where(
+                                        and_(
+                                            Notification.institution_id == tenant_id,
+                                            Notification.user_id == it_obj.seller_id,
+                                            Notification.title == title_txt,
+                                            Notification.message.contains(user["email"]),
+                                        )
+                                    )
+                                )
+                            ).scalar_one_or_none()
+                            if dup:
+                                return True, "Your inquiry has already been delivered to the seller."
                             await create_notification(
                                 db,
                                 institution_id=tenant_id,
                                 user_id=it_obj.seller_id,
-                                title=f"Buyer Inquiry: {it_obj.title}",
+                                title=title_txt,
                                 message=f"{user['full_name']} ({user['email']}) is interested in buying '{it_obj.title}' (₹{it_obj.price}).",
                                 link="/marketplace",
                             )
                             await db.commit()
-                    run_async(_notify_seller())
-                    st.success(f"Inquiry sent to {seller_name} via Notification Center!")
+                            return True, f"Inquiry sent to {seller_name} via Notification Center!"
+                    ok, msg = run_async(_notify_seller())
+                    if ok:
+                        st.success(msg)
+                    else:
+                        st.error(msg)
 
 
 # =====================================================================
-# MODULE 11: CAMPUS POLLS
+# MODULE 13: CAMPUS POLLS
 # =====================================================================
 def render_polls_page(user: dict) -> None:
     tenant_id = user.get("institution_id", 1)
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     st.markdown("## 🗳️ Campus Polls & Live Voting")
     st.caption("Vote in institutional polls with database-enforced single-vote integrity and live dark-theme analytics.")
@@ -810,8 +958,16 @@ def render_polls_page(user: dict) -> None:
         with st.form("create_poll_form", clear_on_submit=True):
             pl_title = st.text_input("Poll Title *", placeholder="e.g. Tech Summit Keynote Track Preference")
             pl_q = st.text_input("Question *", placeholder="Which deep-dive track should get an extra workshop slot?")
-            pl_opts = st.text_area("Options (one per line, minimum 2) *", value="Generative AI Agents\nCloud Native Kubernetes\nUI/UX Design Systems")
-            pl_anon = st.checkbox("Anonymous voting", value=True)
+            pl_opts = st.text_area(
+                "Options (one per line, 2 to 6 options) *",
+                value="Generative AI Agents\nCloud Native Kubernetes\nUI/UX Design Systems",
+            )
+            pc1, pc2 = st.columns(2)
+            with pc1:
+                pl_exp = st.date_input("Closes After (Optional)", min_value=datetime.now().date())
+            with pc2:
+                st.write("")
+                pl_anon = st.checkbox("Anonymous voting", value=True)
             if st.form_submit_button("Launch Poll", type="primary"):
                 opts = [o.strip() for o in pl_opts.splitlines() if o.strip()]
                 if not pl_title.strip() or not pl_q.strip() or len(opts) < 2:
@@ -825,6 +981,7 @@ def render_polls_page(user: dict) -> None:
                                 title=pl_title.strip(),
                                 question=pl_q.strip(),
                                 is_anonymous=pl_anon,
+                                expires_at=str(pl_exp),
                             )
                             db.add(poll)
                             await db.flush()
@@ -837,7 +994,9 @@ def render_polls_page(user: dict) -> None:
 
     async def _load_polls():
         async with async_session_maker() as db:
-            polls = (await db.execute(select(CampusPoll).where(CampusPoll.institution_id == tenant_id).order_by(desc(CampusPoll.created_at)))).scalars().all()
+            polls = (
+                await db.execute(select(CampusPoll).where(CampusPoll.institution_id == tenant_id).order_by(desc(CampusPoll.created_at)))
+            ).scalars().all()
             pids = [p.id for p in polls]
             opts_map: dict[int, list] = {}
             my_votes: dict[int, int] = {}
@@ -861,41 +1020,53 @@ def render_polls_page(user: dict) -> None:
         options = opts_map.get(poll.id, [])
         voted_opt = my_votes.get(poll.id)
         total_votes = sum(o.vote_count for o in options)
+        is_closed = bool(poll.expires_at and poll.expires_at < today_str)
+        state_badge = badge_html("Closed", "rose") if is_closed else (badge_html("Voted ✓", "emerald") if voted_opt else badge_html("Open to Vote", "violet"))
 
-        st.markdown(
+        render_html(
             f"""
             <div class="cc-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
                     <div style="display:flex;gap:6px;">
                         {badge_html("Anonymous" if poll.is_anonymous else "Public", "cyan")}
-                        {badge_html("Voted ✓", "emerald") if voted_opt else badge_html("Open to Vote", "violet")}
+                        {state_badge}
                     </div>
-                    <span class="cc-muted">🗳️ {total_votes} total vote(s)</span>
+                    <span class="cc-muted">🗳️ {total_votes} vote(s) {f'• Closes {esc(poll.expires_at)}' if poll.expires_at else ''}</span>
                 </div>
                 <h3 style="margin:0.6rem 0 0.2rem 0;">{esc(poll.title)}</h3>
                 <p class="cc-muted" style="margin:0;">{esc(poll.question)}</p>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
         vc1, vc2 = st.columns([1.2, 1.5])
         with vc1:
-            if voted_opt:
+            if is_closed:
+                st.warning("This poll has closed and is no longer accepting votes.")
+            elif voted_opt:
                 st.success("Your vote has been recorded (1-vote-per-user enforced).")
             else:
                 for opt in options:
                     if st.button(f"Vote: {opt.text}", key=f"vote_{poll.id}_{opt.id}", use_container_width=True):
                         async def _cast_vote(pid=poll.id, oid=opt.id):
                             async with async_session_maker() as db:
+                                poll_row = (
+                                    await db.execute(select(CampusPoll).where(and_(CampusPoll.id == pid, CampusPoll.institution_id == tenant_id)))
+                                ).scalar_one_or_none()
+                                if not poll_row:
+                                    return False, "Poll not found."
+                                if poll_row.expires_at and poll_row.expires_at < today_str:
+                                    return False, "This poll has closed."
                                 ex = (
                                     await db.execute(select(PollVote).where(and_(PollVote.poll_id == pid, PollVote.user_id == user["id"])))
                                 ).scalar_one_or_none()
                                 if ex:
                                     return False, "You have already voted in this poll."
-                                opt_row = (await db.execute(select(PollOption).where(PollOption.id == oid))).scalar_one_or_none()
+                                opt_row = (
+                                    await db.execute(select(PollOption).where(and_(PollOption.id == oid, PollOption.poll_id == pid)))
+                                ).scalar_one_or_none()
                                 if not opt_row:
-                                    return False, "Option not found."
+                                    return False, "Invalid option for this poll."
                                 db.add(PollVote(poll_id=pid, user_id=user["id"], option_id=oid))
                                 opt_row.vote_count += 1
                                 try:
@@ -910,6 +1081,18 @@ def render_polls_page(user: dict) -> None:
                             st.rerun()
                         else:
                             st.error(msg)
+            if poll.creator_id == user["id"] or user.get("is_admin"):
+                if st.button("🗑️ Delete Poll", key=f"del_poll_{poll.id}"):
+                    async def _del_poll(pid=poll.id):
+                        async with async_session_maker() as db:
+                            row = (
+                                await db.execute(select(CampusPoll).where(and_(CampusPoll.id == pid, CampusPoll.institution_id == tenant_id)))
+                            ).scalar_one_or_none()
+                            if row and (row.creator_id == user["id"] or user.get("is_admin")):
+                                await db.delete(row)
+                                await db.commit()
+                    run_async(_del_poll())
+                    st.rerun()
         with vc2:
             if options:
                 df_poll = pd.DataFrame([{"Option": o.text, "Votes": o.vote_count} for o in options])

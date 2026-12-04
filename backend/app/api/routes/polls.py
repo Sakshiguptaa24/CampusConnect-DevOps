@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import List
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -132,6 +133,10 @@ async def cast_vote(
     poll = poll_res.scalar_one_or_none()
     if not poll:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Poll not found")
+
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if poll.expires_at and poll.expires_at < today_str:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This poll has closed.")
 
     # Check if user already voted in this poll
     existing_vote_res = await db.execute(

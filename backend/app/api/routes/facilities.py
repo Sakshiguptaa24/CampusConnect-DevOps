@@ -1,4 +1,5 @@
 import asyncio
+import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, and_
@@ -94,6 +95,16 @@ async def list_bookings(
     return bookings
 
 
+def _parse_hhmm(raw_val: str) -> str:
+    val = (raw_val or "").strip()
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", val):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Time values must be in strict 24-hour HH:MM format.",
+        )
+    return val
+
+
 @router.post("/{facility_id}/book", response_model=FacilityBookingResponse, status_code=status.HTTP_201_CREATED)
 async def book_facility(
     facility_id: int,
@@ -105,6 +116,14 @@ async def book_facility(
     """
     Reserve a seminar hall, lab, or equipment with strict overlap prevention.
     """
+    norm_start = _parse_hhmm(data.start_time)
+    norm_end = _parse_hhmm(data.end_time)
+    if norm_start >= norm_end:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="End time must be strictly after start time.",
+        )
+
     # 1. Verify facility belongs to tenant
     fac_res = await db.execute(
         select(Facility).where(and_(Facility.id == facility_id, Facility.institution_id == tenant_id))
@@ -129,8 +148,8 @@ async def book_facility(
                     FacilityBooking.facility_id == facility_id,
                     FacilityBooking.date == data.date,
                     FacilityBooking.status == "confirmed",
-                    FacilityBooking.start_time < data.end_time,
-                    FacilityBooking.end_time > data.start_time,
+                    FacilityBooking.start_time < norm_end,
+                    FacilityBooking.end_time > norm_start,
                 )
             )
         )
@@ -146,8 +165,8 @@ async def book_facility(
             institution_id=tenant_id,
             user_id=current_user.id,
             date=data.date,
-            start_time=data.start_time,
-            end_time=data.end_time,
+            start_time=norm_start,
+            end_time=norm_end,
             purpose=data.purpose,
             status="confirmed",
         )

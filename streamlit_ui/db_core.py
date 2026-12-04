@@ -1,11 +1,14 @@
 import asyncio
 import os
+import re
 import sys
 import tempfile
 from PIL import Image
 import qrcode
+from sqlalchemy import event, func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 import streamlit as st
-from sqlalchemy import func, select
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND_DIR = os.path.join(BASE_DIR, "backend")
@@ -20,9 +23,12 @@ if BACKEND_DIR not in sys.path:
 # Always bind Streamlit demo persistence strictly to isolated temporary SQLite
 # so it never touches backend/campusconnect.db or any external production DB.
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{STREAMLIT_DB_PATH}"
-os.makedirs(TEMP_UPLOAD_DIR, exist_ok=True)
+try:
+    os.makedirs(TEMP_UPLOAD_DIR, exist_ok=True)
+except OSError:
+    pass
 
-from app.core.database import async_session_maker, create_all_tables  # noqa: E402
+from app.core.database import Base  # noqa: E402
 from app.core.security import get_password_hash, verify_password  # noqa: E402
 from app.core.seed import _seed_demo_entities  # noqa: E402
 from app.models.club import Club, ClubMember, ClubPost  # noqa: E402
@@ -43,6 +49,26 @@ from app.models.user import User  # noqa: E402
 from app.services import analytics_service, attendance_service, event_service, registration_service  # noqa: E402
 from app.utils.csv_export import export_attendees_csv, export_registrations_csv  # noqa: E402
 
+# Use NullPool for Streamlit so each asyncio.run() opens & closes clean SQLite connections
+# without cross-loop Future errors, with FK & busy_timeout pragmas enforced.
+streamlit_engine = create_async_engine(
+    f"sqlite+aiosqlite:///{STREAMLIT_DB_PATH}",
+    echo=False,
+    poolclass=NullPool,
+    connect_args={"check_same_thread": False, "timeout": 15},
+)
+
+
+@event.listens_for(streamlit_engine.sync_engine, "connect")
+def _on_sqlite_connect(dbapi_conn, _connection_record):
+    cursor = dbapi_conn.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.execute("PRAGMA busy_timeout=5000")
+    cursor.close()
+
+
+async_session_maker = async_sessionmaker(streamlit_engine, class_=AsyncSession, expire_on_commit=False)
+
 _facility_lock = asyncio.Lock()
 
 
@@ -51,12 +77,33 @@ def run_async(coro):
     return asyncio.run(coro)
 
 
+def normalize_hhmm(raw_val: str) -> str | None:
+    """Validate strict 24-hour HH:MM strings so interval comparisons are exact."""
+    val = (raw_val or "").strip()
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", val):
+        return None
+    return val
+
+
 @st.cache_resource
 def initialize_database() -> bool:
     """Create schema once and idempotently seed safe non-admin demo accounts & multi-tenant campus data."""
 
     async def _init():
-        await create_all_tables()
+        from sqlalchemy import inspect, text
+        import app.models  # noqa: F401
+
+        def _sync_schema(sync_conn):
+            Base.metadata.create_all(sync_conn)
+            inspector = inspect(sync_conn)
+            if "academic_schedules" in inspector.get_table_names():
+                cols = {col["name"] for col in inspector.get_columns("academic_schedules")}
+                if "is_completed" not in cols:
+                    sync_conn.execute(text("ALTER TABLE academic_schedules ADD COLUMN is_completed BOOLEAN NOT NULL DEFAULT 0"))
+
+        async with streamlit_engine.begin() as conn:
+            await conn.run_sync(_sync_schema)
+
         async with async_session_maker() as db:
             user_count = (await db.execute(select(func.count(User.id)))).scalar() or 0
             if user_count == 0:
@@ -68,6 +115,37 @@ def initialize_database() -> bool:
 
     run_async(_init())
     return True
+
+
+def ensure_database_ready() -> None:
+    """Recover transparently if temporary SQLite file vanished between runs."""
+    if not os.path.exists(STREAMLIT_DB_PATH):
+        initialize_database.clear()
+        initialize_database()
+
+
+def login_session(user_dict: dict) -> None:
+    """Reset any prior user state and establish a clean authenticated session."""
+    for key in ("assistant_history", "selected_event_id", "spotlight_idx"):
+        st.session_state.pop(key, None)
+    st.session_state.authenticated = True
+    st.session_state.user = user_dict
+    st.session_state.role = "admin" if user_dict.get("is_admin") else "student"
+    st.session_state.nav_module = "📊 Dashboard"
+
+
+def logout_session() -> None:
+    """Clear all user-specific session keys cleanly."""
+    for key in list(st.session_state.keys()):
+        if key in ("authenticated", "user", "role", "nav_module", "selected_event_id", "spotlight_idx", "assistant_history") or key.startswith(
+            ("adm_", "confirm_")
+        ):
+            st.session_state.pop(key, None)
+    st.session_state.authenticated = False
+    st.session_state.user = None
+    st.session_state.role = None
+    st.session_state.nav_module = "📊 Dashboard"
+    st.session_state.selected_event_id = None
 
 
 def resolve_event_image(title: str, category: str = "") -> str:
@@ -110,8 +188,7 @@ def make_qr_image(payload: str) -> Image.Image:
 
 def navigate_to(module_name: str, selected_event_id: int | None = None) -> None:
     st.session_state.nav_module = module_name
-    if selected_event_id is not None:
-        st.session_state.selected_event_id = selected_event_id
+    st.session_state.selected_event_id = selected_event_id
     st.rerun()
 
 
@@ -235,7 +312,6 @@ async def run_campus_assistant_query(db, *, tenant_id: int, user_id: int, query:
         tickets = (await db.execute(select(HelpdeskTicket).where(HelpdeskTicket.institution_id == tenant_id, HelpdeskTicket.user_id == user_id))).scalars().all()
         return f"You currently have **{len(tickets)}** helpdesk ticket(s) on file. Use **Campus Helpdesk** to submit or track resolution threads.", suggestions
 
-    # Overview fallback grounded in real DB counts
     ev_cnt = (await db.execute(select(func.count(Event.id)).where(Event.is_active == True, Event.institution_id == tenant_id))).scalar() or 0
     club_cnt = (await db.execute(select(func.count(Club.id)).where(Club.institution_id == tenant_id))).scalar() or 0
     fac_cnt = (await db.execute(select(func.count(Facility.id)).where(Facility.institution_id == tenant_id))).scalar() or 0

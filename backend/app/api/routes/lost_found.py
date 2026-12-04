@@ -85,6 +85,21 @@ async def claim_item(
     item = result.scalar_one_or_none()
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    if item.status == "resolved":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This listing is already resolved.")
+    if item.reporter_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot claim your own listing.")
+
+    existing_claim = await db.execute(
+        select(LostFoundClaim).where(
+            and_(LostFoundClaim.item_id == item.id, LostFoundClaim.claimant_id == current_user.id)
+        )
+    )
+    if existing_claim.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You have already submitted an ownership claim for this item.",
+        )
 
     claim = LostFoundClaim(
         item_id=item.id,

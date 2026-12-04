@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from typing import Optional, List
 from datetime import datetime, timezone
@@ -10,9 +11,16 @@ from app.models.event import Event
 from app.models.user import User
 from app.models.notification import Notification
 
+_registration_lock = asyncio.Lock()
+
 
 async def register_for_event(db: AsyncSession, user_id: int, event_id: int) -> Registration:
-    """Register a user for an event. Waitlist if at capacity."""
+    """Register a user for an event with concurrency lock. Waitlist if at capacity."""
+    async with _registration_lock:
+        return await _register_for_event_locked(db, user_id=user_id, event_id=event_id)
+
+
+async def _register_for_event_locked(db: AsyncSession, user_id: int, event_id: int) -> Registration:
     # Check event exists and is active
     event_result = await db.execute(select(Event).where(Event.id == event_id))
     event = event_result.scalar_one_or_none()
@@ -82,6 +90,15 @@ async def register_for_event(db: AsyncSession, user_id: int, event_id: int) -> R
         cancelled_reg.registered_at = datetime.now(timezone.utc)
         cancelled_reg.cancelled_at = None
         cancelled_reg.waitlist_position = waitlist_position
+        re_notif = Notification(
+            institution_id=event.institution_id or 1,
+            user_id=user_id,
+            title=f"Registration Confirmed: {event.title}" if status == "confirmed" else f"Waitlisted: {event.title}",
+            message=f"You are {status} for {event.title} on {event.date} at {event.time}.",
+            type="event",
+            link=f"/events/{event.id}",
+        )
+        db.add(re_notif)
         await db.commit()
         await db.refresh(cancelled_reg)
         return cancelled_reg
@@ -113,7 +130,12 @@ async def register_for_event(db: AsyncSession, user_id: int, event_id: int) -> R
 
 
 async def cancel_registration(db: AsyncSession, user_id: int, event_id: int) -> Optional[Registration]:
-    """Cancel a registration and promote from waitlist if applicable."""
+    """Cancel a registration under concurrency lock and promote from waitlist if applicable."""
+    async with _registration_lock:
+        return await _cancel_registration_locked(db, user_id=user_id, event_id=event_id)
+
+
+async def _cancel_registration_locked(db: AsyncSession, user_id: int, event_id: int) -> Optional[Registration]:
     result = await db.execute(
         select(Registration).where(
             and_(
@@ -166,6 +188,21 @@ async def cancel_registration(db: AsyncSession, user_id: int, event_id: int) -> 
                     link=f"/events/{event.id}",
                 )
                 db.add(promote_notif)
+
+        # Renumber remaining waitlisted positions sequentially (1, 2, ...)
+        remaining_wl = (
+            (
+                await db.execute(
+                    select(Registration)
+                    .where(and_(Registration.event_id == event_id, Registration.status == "waitlisted"))
+                    .order_by(Registration.waitlist_position.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for idx, wl_reg in enumerate(remaining_wl, start=1):
+            wl_reg.waitlist_position = idx
 
     await db.commit()
     await db.refresh(registration)

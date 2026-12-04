@@ -15,7 +15,6 @@ from app.core.config import Settings, settings
 from app.core.database import Base
 from app.core.public_demo_seed import seed_public_demo
 from app.core.security import require_club_admin
-from app.models.event import Event
 from app.models.institution import Institution
 from app.models.user import User
 
@@ -428,3 +427,182 @@ async def test_production_app_cors_docs_and_ready_sanitization(monkeypatch):
 
         blocked = await client.get("/health", headers={"Origin": "https://evil.example.com"})
         assert "access-control-allow-origin" not in blocked.headers
+
+
+@pytest.mark.asyncio
+async def test_qa_module_validations_concurrency_and_tenant_isolations(seeded_async_client):
+    """Regression suite for feed comments/reactions, planner toggle, facility HH:MM checks, lost-found claims, closed polls, and concurrent registration locks."""
+    import asyncio
+
+    client, _ = seeded_async_client
+
+    apex_admin_token, _ = await _login(client, "admin@campusconnect.com", "Admin@123")
+    apex_student_token, _ = await _login(client, "student@campusconnect.com", "Student@123")
+    metro_student_token, _ = await _login(client, "student@metro.edu", "MetroStudent@123")
+
+    apex_admin_h = {"Authorization": f"Bearer {apex_admin_token}"}
+    apex_stu_h = {"Authorization": f"Bearer {apex_student_token}"}
+    metro_stu_h = {"Authorization": f"Bearer {metro_student_token}"}
+
+    # 1. Feed comments + reactions + cross-tenant isolation
+    feed_list = (await client.get("/api/feed", headers=apex_stu_h)).json()
+    assert len(feed_list) > 0
+    ann_id = feed_list[0]["id"]
+
+    c_res = await client.post(
+        f"/api/feed/{ann_id}/comments",
+        headers=apex_stu_h,
+        json={"content": "Helpful update!"},
+    )
+    assert c_res.status_code == 201
+    assert c_res.json()["content"] == "Helpful update!"
+
+    r_add = await client.post(f"/api/feed/{ann_id}/react", headers=apex_stu_h, json={"reaction": "like"})
+    assert r_add.status_code == 200 and r_add.json()["status"] == "added"
+    r_rem = await client.post(f"/api/feed/{ann_id}/react", headers=apex_stu_h, json={"reaction": "like"})
+    assert r_rem.status_code == 200 and r_rem.json()["status"] == "removed"
+
+    # Metro user must NOT comment or react on Apex announcement
+    cross_c = await client.post(f"/api/feed/{ann_id}/comments", headers=metro_stu_h, json={"content": "Cross tenant"})
+    assert cross_c.status_code == 404
+    cross_r = await client.post(f"/api/feed/{ann_id}/react", headers=metro_stu_h, json={"reaction": "like"})
+    assert cross_r.status_code == 404
+
+    # 2. Planner task creation + completion toggle + cross-tenant denial
+    pl_create = await client.post(
+        "/api/planner/schedule",
+        headers=apex_stu_h,
+        json={
+            "title": "Security QA Review",
+            "type": "assignment",
+            "date": "2026-12-21",
+            "start_time": "09:00",
+            "end_time": "10:00",
+        },
+    )
+    assert pl_create.status_code == 201
+    sched_id = pl_create.json()["id"]
+    assert pl_create.json()["is_completed"] is False
+
+    tog_res = await client.patch(f"/api/planner/schedule/{sched_id}/toggle", headers=apex_stu_h)
+    assert tog_res.status_code == 200 and tog_res.json()["is_completed"] is True
+
+    cross_tog = await client.patch(f"/api/planner/schedule/{sched_id}/toggle", headers=metro_stu_h)
+    assert cross_tog.status_code == 404
+
+    # 3. Facility HH:MM interval validation + overlap guard
+    facs = (await client.get("/api/facilities", headers=apex_stu_h)).json()
+    assert len(facs) > 0
+    fac_id = facs[0]["id"]
+
+    bad_fmt = await client.post(
+        f"/api/facilities/{fac_id}/book",
+        headers=apex_stu_h,
+        json={"date": "2026-12-29", "start_time": "9:00", "end_time": "11:00", "purpose": "Bad format"},
+    )
+    assert bad_fmt.status_code == 400
+
+    bad_range = await client.post(
+        f"/api/facilities/{fac_id}/book",
+        headers=apex_stu_h,
+        json={"date": "2026-12-29", "start_time": "15:00", "end_time": "14:00", "purpose": "Reversed"},
+    )
+    assert bad_range.status_code == 400
+
+    # 4. Lost & Found: own-claim block & duplicate-claim block
+    lf_new = await client.post(
+        "/api/lost-found",
+        headers=apex_stu_h,
+        json={
+            "type": "found",
+            "category": "electronics",
+            "title": "USB Drive 64GB",
+            "description": "Silver metal drive",
+            "location": "Lab 3",
+            "date_reported": "2026-12-03",
+        },
+    )
+    assert lf_new.status_code == 201
+    lf_id = lf_new.json()["id"]
+
+    own_claim = await client.post(
+        f"/api/lost-found/{lf_id}/claim",
+        headers=apex_stu_h,
+        json={"verification_details": "My own item"},
+    )
+    assert own_claim.status_code == 400
+
+    peer_email = f"claim_peer_{uuid.uuid4().hex[:6]}@apex.edu"
+    await client.post(
+        "/api/auth/register",
+        json={"email": peer_email, "full_name": "Claim Peer", "password": "Password@123", "institution_id": 1},
+    )
+    peer_token, _ = await _login(client, peer_email, "Password@123")
+    peer_h = {"Authorization": f"Bearer {peer_token}"}
+
+    first_claim = await client.post(
+        f"/api/lost-found/{lf_id}/claim",
+        headers=peer_h,
+        json={"verification_details": "Has blue lanyard attached"},
+    )
+    assert first_claim.status_code == 200
+    dup_claim = await client.post(
+        f"/api/lost-found/{lf_id}/claim",
+        headers=peer_h,
+        json={"verification_details": "Trying duplicate claim"},
+    )
+    assert dup_claim.status_code == 400
+
+    # 5. Polls: expired poll blocks votes
+    expired_poll = await client.post(
+        "/api/polls",
+        headers=apex_stu_h,
+        json={
+            "title": "Expired Poll",
+            "question": "Should this fail?",
+            "is_anonymous": True,
+            "expires_at": "2020-01-01",
+            "options": ["Yes", "No"],
+        },
+    )
+    assert expired_poll.status_code == 201
+    ep_data = expired_poll.json()
+    vote_exp = await client.post(
+        f"/api/polls/{ep_data['id']}/vote",
+        headers=apex_stu_h,
+        json={"option_id": ep_data["options"][0]["id"]},
+    )
+    assert vote_exp.status_code == 400
+
+    # 6. Marketplace: negative price and invalid status blocked
+    neg_mkt = await client.post(
+        "/api/marketplace",
+        headers=apex_stu_h,
+        json={"title": "Invalid", "description": "Neg", "category": "textbook", "price": -50, "condition": "good"},
+    )
+    assert neg_mkt.status_code == 400
+
+    # 7. Concurrent registration lock safety on capacity=1 event
+    cap1_ev = await client.post(
+        "/api/events",
+        headers=apex_admin_h,
+        json={
+            "title": "Single Seat Seminar",
+            "description": "Capacity 1 race test",
+            "date": "2026-12-28",
+            "time": "11:00",
+            "location": "Room 101",
+            "category": "Seminar",
+            "capacity": 1,
+        },
+    )
+    assert cap1_ev.status_code == 201
+    cap1_id = cap1_ev.json()["id"]
+
+    r1, r2 = await asyncio.gather(
+        client.post("/api/registrations", headers=apex_stu_h, json={"event_id": cap1_id}),
+        client.post("/api/registrations", headers=peer_h, json={"event_id": cap1_id}),
+    )
+    assert r1.status_code == 201 and r2.status_code == 201
+    statuses = sorted([r1.json()["status"], r2.json()["status"]])
+    assert statuses == ["confirmed", "waitlisted"], f"Expected 1 confirmed + 1 waitlisted, got {statuses}"

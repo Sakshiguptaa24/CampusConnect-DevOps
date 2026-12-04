@@ -18,8 +18,10 @@ st.set_page_config(
 from streamlit_ui.db_core import (  # noqa: E402
     Notification,
     async_session_maker,
+    ensure_database_ready,
     get_logo_path,
     initialize_database,
+    logout_session,
     run_async,
 )
 from streamlit_ui.pages_campus_ops import (  # noqa: E402
@@ -48,12 +50,12 @@ from streamlit_ui.pages_platform import (  # noqa: E402
     render_notifications_page,
     render_search_page,
 )
-from streamlit_ui.theme import badge_html, esc, image_to_data_uri, inject_dark_theme  # noqa: E402
+from streamlit_ui.theme import badge_html, esc, image_to_data_uri, inject_dark_theme, render_html  # noqa: E402
 
 inject_dark_theme()
 initialize_database()
+ensure_database_ready()
 
-# Session initialization
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 if "user" not in st.session_state:
@@ -78,6 +80,7 @@ def _get_unread_notif_count(user_id: int, tenant_id: int) -> int:
                     )
                 )
             ).scalar() or 0
+
     return run_async(_cnt())
 
 
@@ -102,11 +105,14 @@ BASE_NAV_ITEMS = [
 ]
 
 
-# Custom Branded Dark Sidebar
 with st.sidebar:
     logo_uri = image_to_data_uri(get_logo_path())
-    logo_img = f'<img src="{logo_uri}" style="width:38px;height:38px;border-radius:10px;border:1px solid #8B5CF6;"/>' if logo_uri else "⚡"
-    st.markdown(
+    logo_img = (
+        f'<img src="{logo_uri}" style="width:38px;height:38px;border-radius:10px;border:1px solid #8B5CF6;"/>'
+        if logo_uri
+        else "⚡"
+    )
+    render_html(
         f"""
         <div style="display:flex;align-items:center;gap:12px;padding:0.25rem 0 0.75rem 0;">
             {logo_img}
@@ -115,8 +121,7 @@ with st.sidebar:
                 <div style="font-size:0.75rem;color:#94A3B8;">Multi-Tenant Campus OS</div>
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
     st.markdown("---")
 
@@ -126,7 +131,7 @@ with st.sidebar:
         unread = _get_unread_notif_count(user["id"], tenant_id)
         role_display = "Institution Admin" if user.get("is_admin") else "Student"
 
-        st.markdown(
+        render_html(
             f"""
             <div class="cc-card" style="padding:0.9rem;margin-bottom:0.8rem;">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -137,11 +142,9 @@ with st.sidebar:
                 <div class="cc-muted" style="font-size:0.78rem;">{esc(user['email'])}</div>
                 <div style="margin-top:0.4rem;">{badge_html(role_display, "violet")}</div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
-        # Role-aware navigation indicator (Administration visibly marked locked for students)
         nav_options = list(BASE_NAV_ITEMS)
         if st.session_state.nav_module not in nav_options:
             st.session_state.nav_module = "📊 Dashboard"
@@ -160,23 +163,18 @@ with st.sidebar:
 
         st.markdown("---")
         if st.button("🚪 Sign Out", use_container_width=True):
-            st.session_state.authenticated = False
-            st.session_state.user = None
-            st.session_state.role = None
-            st.session_state.nav_module = "📊 Dashboard"
-            st.session_state.selected_event_id = None
+            logout_session()
             st.rerun()
     else:
         st.info("Sign in using the **Apex Institute** or **Metro State** demo student portals to access all 15 modules.")
 
     st.markdown("---")
     st.caption(
-        "SQLite Demo Storage: Data persists across active sessions and resets when the free Streamlit Cloud container restarts. "
+        "Temporary SQLite Storage: Session data persists during active usage and resets automatically when the free Streamlit Cloud container restarts. "
         "Zero paid APIs • ₹0 Hosting."
     )
 
 
-# Page Router
 if not st.session_state.authenticated or not st.session_state.user:
     render_auth_page()
 else:
